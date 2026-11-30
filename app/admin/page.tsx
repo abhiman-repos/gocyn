@@ -112,7 +112,7 @@ export default function Dashboard() {
             color: "text-indigo-600 bg-indigo-50",
           },
           {
-            label: "Mentors",
+            label: "Instructors",
             value: mentors.length,
             icon: <MdPeople size={20} />,
             color: "text-orange-500 bg-orange-50",
@@ -198,7 +198,7 @@ export default function Dashboard() {
         <div className="bg-white  p-3 md:p-6 ">
           <div className="flex items-center justify-between mb-4 md:mb-5">
             <h2 className="text-xs md:text-lg font-black text-gray-800 uppercase tracking-tight">
-              Top Mentors
+              Top Instructors
             </h2>
             <Link
               href="/admin/mentors"

@@ -18,6 +18,7 @@ import {
   MdBarChart,
   MdNotificationsActive,
   MdCampaign,
+  MdReportProblem,
 } from "react-icons/md";
 import { HiDocument } from "react-icons/hi";
 import Image from "next/image";
@@ -30,11 +31,12 @@ const NAV_ITEMS = [
   { path: "/admin/earnings", label: "Earnings", icon: MdBarChart },
   { path: "/admin/campaigns", label: "Course Campaigns", icon: MdCampaign },
   { path: "/admin/notifications", label: "Notifications", icon: MdNotificationsActive },
+  { path: "/admin/reports-issues", label: "Reports & Issues", icon: MdReportProblem },
   { path: "/admin/internships", label: "Internships", icon: MdWork },
-  { path: "/admin/mentors", label: "Mentors", icon: MdAdminPanelSettings },
+  { path: "/admin/mentors", label: "Instructors", icon: MdAdminPanelSettings },
   { path: "/admin/accessControl", label: "Controls", icon: MdControlCamera },
   { path: "/admin/coupons", label: "Coupons", icon: MdSchool },
-  { path: "/admin/instructors", label: "Applications", icon: MdAppRegistration },
+  { path: "/admin/instructors", label: "Instructor applications", icon: MdAppRegistration },
   { path: "/admin/ads", label: "Advertisment", icon: MdAddModerator },
 ] as const;
 

@@ -1,154 +1,42 @@
 "use client";
 
-import React, { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
-import { Clock, MapPin, Search, Briefcase, ChevronRight, Sparkles, IndianRupee } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { APP_API_BASE } from "@/src/lib/apiBases";
+import { Search, MapPin, BriefcaseBusiness, ArrowUpRight, Clock3 } from "lucide-react";
 
-export default function InternshipPage({ initialInternships }: { initialInternships: any[] }) {
-  const [internships, setInternships] = useState<any[]>(initialInternships);
-  const loading = false;
-  const [search, setSearch] = useState("");
+type Opportunity = { opportunity_id: string; kind: "internship" | "job"; title: string; company: string; company_website_url: string; company_logo_url: string; description: string; skills: string[]; career_interest: string; location: string; workplace_type: string; employment_type: string; experience_level: string; duration: string; compensation_min: string | null; compensation_max: string | null; currency: string; compensation_period: string; application_deadline: string | null };
 
-  const filtered = internships.filter((item) =>
-    [item.title, item.company, item.description].some(field =>
-      field?.toLowerCase().includes(search.toLowerCase())
-    )
-  );
+export default function InternshipPage() {
+  const params = useSearchParams();
+  const focusId = params.get("opportunity");
+  const [items, setItems] = useState<Opportunity[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("all");
 
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] pt-10">
-      {/* HERO SECTION */}
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${APP_API_BASE}/api/opportunities/`, { cache: "no-store", signal: controller.signal })
+      .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.detail || "Could not load opportunities."); return data; })
+      .then(data => setItems(Array.isArray(data.results) ? data.results : []))
+      .catch(err => { if (err.name !== "AbortError") setError(err.message || "Could not load opportunities."); })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, []);
 
-      {/* LISTING SECTION */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-12 sm:py-16">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full opacity-10 pointer-events-none">
-          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[60%] bg-blue-400 rounded-full blur-[120px]" />
-          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[60%] bg-purple-400 rounded-full blur-[120px]" />
-        </div>
+  useEffect(() => { if (!focusId) return; const node = document.getElementById(`opportunity-${focusId}`); node?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [focusId, items]);
 
-        <div className="relative z-10 text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold uppercase tracking-wider mb-4 sm:mb-6"
-          >
-            <Sparkles size={14} />
-            <span>Career Opportunities</span>
-          </motion.div>
+  const filtered = useMemo(() => items.filter(item => (kind === "all" || item.kind === kind) && `${item.title} ${item.company} ${item.description} ${item.career_interest} ${item.skills.join(" ")}`.toLowerCase().includes(query.toLowerCase().trim())), [items, kind, query]);
+  const pay = (item: Opportunity) => item.compensation_min || item.compensation_max ? `${item.currency} ${item.compensation_min || "—"}${item.compensation_max ? `–${item.compensation_max}` : ""}${item.compensation_period === "yearly" ? "/yr" : item.compensation_period === "monthly" ? "/mo" : ""}` : "Compensation not listed";
 
-          <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold text-slate-900 tracking-tight mb-4 sm:mb-6">
-            Find an internship. Build experience.
-          </h1>
-
-          <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto mb-8 sm:mb-10 leading-relaxed">
-            Explore internship opportunities, build experience, and take your next step at work.
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-8">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="h-[380px] sm:h-[420px] bg-white rounded-3xl border border-slate-100 animate-pulse" />
-            ))}
-          </div>
-        ) : (
-          <motion.div
-            layout
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-8"
-          >
-            <AnimatePresence>
-              {filtered.map((item, i) => (
-                <motion.div
-                  key={item._id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.3, delay: i * 0.05 }}
-                  className="group bg-white w-full rounded-3xl border border-slate-200 hover:border-blue-300 overflow-hidden hover:shadow-2xl hover:shadow-blue-500/10 transition-all duration-500 flex flex-col h-full"
-                >
-                  {/* IMAGE PREVIEW */}
-                  <div className="relative h-40 sm:h-48 overflow-hidden">
-                    <img
-                      src={item.imageUrl || "/placeholder.jpg"}
-                      alt={item.title}
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-                    <div className="absolute top-3 sm:top-4 left-3 sm:left-4">
-                      <span className="bg-white/90 backdrop-blur-md px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-[10px] font-bold text-slate-900 uppercase tracking-tighter shadow-sm">
-                        {item.company}
-                      </span>
-                    </div>
-
-                    <div className={`absolute top-3 sm:top-4 right-3 sm:right-4 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-[10px] font-bold text-white shadow-lg ${item.status === "Active" ? "bg-emerald-500" : "bg-slate-500"
-                      }`}>
-                      {item.status}
-                    </div>
-                  </div>
-
-                  {/* INFO */}
-                  <div className="p-4 sm:p-6 flex flex-col flex-grow">
-                    <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-2 group-hover:text-blue-600 transition-colors line-clamp-2">
-                      {item.title}
-                    </h3>
-
-                    <p className="text-sm text-slate-500 line-clamp-2 mb-4 sm:mb-6 leading-relaxed">
-                      {item.description}
-                    </p>
-
-                    <div className="mt-auto space-y-3 sm:space-y-4">
-                      <div className="flex flex-wrap gap-2">
-                        <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 bg-slate-50 rounded-lg text-slate-600 text-xs font-medium">
-                          <Clock size={14} className="text-blue-500" />
-                          <span className="whitespace-nowrap">{item.duration}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 bg-slate-50 rounded-lg text-slate-600 text-xs font-medium">
-                          <MapPin size={14} className="text-indigo-500" />
-                          <span className="whitespace-nowrap">{item.location}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-slate-100">
-                        {/* Stipend - Icon + Amount ek line mein */}
-                        <div className="flex items-center gap-1.5 sm:gap-2">
-                          <IndianRupee size={16} className="text-green-600 sm:w-4.5 sm:h-4.5" />
-                          <span className="text-lg sm:text-xl font-black text-slate-900">{item.stipend}</span>
-                        </div>
-
-                        <Link
-                          href={`/internship/${item._id}`}
-                          className="flex items-center gap-1 h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-blue-600 transition-all active:scale-95"
-                        >
-                          <span className="whitespace-nowrap">View Details</span>
-                          <ChevronRight size={14} />
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </motion.div>
-        )}
-
-        {/* EMPTY STATE */}
-        {!loading && filtered.length === 0 && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center py-16 sm:py-32"
-          >
-            <div className="bg-slate-100 w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-6">
-              <Briefcase className="text-slate-400" size={28} />
-            </div>
-            <h3 className="text-lg sm:text-xl font-bold text-slate-900">No results found</h3>
-            <p className="text-sm sm:text-base text-slate-500">Try adjusting your search filters or keywords.</p>
-          </motion.div>
-        )}
-      </section>
-    </div>
-  );
+  return <main className="min-h-screen bg-slate-50 pb-16">
+    <section className="border-b border-slate-200 bg-white"><div className="mx-auto max-w-7xl px-5 py-12 sm:px-8"><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-700">Gocyn careers</p><h1 className="mt-3 text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">Internships and jobs</h1><p className="mt-3 max-w-2xl text-base leading-7 text-slate-600">Explore roles matched to your interests, review the requirements, and apply with your profile and resume.</p></div></section>
+    <section className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+      <div className="mb-6 flex flex-col gap-3 border border-slate-200 bg-white p-4 md:flex-row"><label className="flex flex-1 items-center gap-2 border border-slate-300 px-3"><Search size={17} className="text-slate-400"/><input aria-label="Search opportunities" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search title, company, skills, or interest" className="w-full py-3 text-sm outline-none"/></label><div className="flex gap-2">{[["all", "All roles"], ["internship", "Internships"], ["job", "Jobs"]].map(([value, label]) => <button key={value} onClick={() => setKind(value)} className={`border px-4 py-2 text-sm font-semibold ${kind === value ? "border-indigo-700 bg-indigo-700 text-white" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}>{label}</button>)}</div></div>
+      {loading ? <div className="border border-slate-200 bg-white p-10 text-center text-slate-500">Loading opportunities…</div> : error ? <div role="alert" className="border border-red-200 bg-white p-8 text-center text-red-700">{error}<button onClick={() => location.reload()} className="ml-3 font-semibold underline">Try again</button></div> : filtered.length === 0 ? <div className="border border-slate-200 bg-white p-12 text-center"><BriefcaseBusiness className="mx-auto text-slate-300" size={30}/><p className="mt-3 font-semibold text-slate-800">No matching roles right now</p><p className="mt-1 text-sm text-slate-500">Try another search or check back later.</p></div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map(item => <article id={`opportunity-${item.opportunity_id}`} key={item.opportunity_id} className={`border bg-white p-5 transition-colors ${focusId === item.opportunity_id ? "border-indigo-600 ring-2 ring-indigo-100" : "border-slate-200"}`}><div className="flex items-start gap-4"><div className="grid h-12 w-12 shrink-0 place-items-center border border-slate-200 bg-slate-50 text-indigo-700">{item.company_logo_url ? <img src={item.company_logo_url} alt="" className="h-full w-full object-contain"/> : <BriefcaseBusiness size={20}/>}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap gap-2"><span className="border border-indigo-100 bg-indigo-50 px-2 py-1 text-[10px] font-bold uppercase text-indigo-800">{item.kind}</span><span className="border border-slate-200 px-2 py-1 text-[10px] font-semibold uppercase text-slate-600">{item.workplace_type}</span></div><h2 className="mt-2 text-xl font-bold text-slate-950">{item.title}</h2><p className="mt-1 text-sm font-medium text-slate-600">{item.company}</p>{item.company_website_url && <a href={item.company_website_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline">Official company website<ArrowUpRight size={12}/></a>}</div></div><p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">{item.description}</p><div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600"><span className="inline-flex items-center gap-1.5"><MapPin size={14}/>{item.location}</span><span className="inline-flex items-center gap-1.5"><Clock3 size={14}/>{item.duration || item.experience_level}</span><span>{pay(item)}</span></div><div className="mt-4 flex flex-wrap gap-2">{item.skills.slice(0, 5).map(skill => <span key={skill} className="border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600">{skill}</span>)}</div><div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4"><span className="text-xs text-slate-500">Interest: {item.career_interest}{item.application_deadline ? ` · Apply by ${item.application_deadline}` : ""}</span><Link href={`/internship/${item.opportunity_id}`} className="inline-flex items-center gap-2 bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800">View and apply<ArrowUpRight size={15}/></Link></div></article>)}</div>}
+    </section>
+  </main>;
 }

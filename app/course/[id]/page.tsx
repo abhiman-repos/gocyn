@@ -3,12 +3,12 @@ import CourseDetailClient from "./CourseDetailClient";
 
 const SITE_URL = "https://www.gocyn.com";
 const API = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 async function getCourse(id: string) {
   if (!API) return null;
   try {
-    const response = await fetch(`${API}/api/courses/${encodeURIComponent(id)}/`, { next: { revalidate } });
+    const response = await fetch(`${API}/api/courses/${encodeURIComponent(id)}/`, { cache: "no-store" });
     if (!response.ok) return null;
     return await response.json();
   } catch {

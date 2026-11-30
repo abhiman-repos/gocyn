@@ -35,7 +35,7 @@ const suggestionsData: Suggestion[] = [
   { label: "profile", type: "route", path: "/profile" },
   { label: "home", type: "route", path: "/" },
   { label: "Settings", type: "route", path: "/settings" },
-  { label: "Mentors", type: "route", path: "/mentors" },
+  { label: "Instructors", type: "route", path: "/instructors" },
   { label: "Contact Us", type: "route", path: "/contactus" },
   { label: "About", type: "route", path: "/about" },
   { label: "React internships", type: "search" },
@@ -435,7 +435,8 @@ export default function Navbar() {
     "/auth/forgot-password",
     "/auth/reset-password",
     "/internships/[id]",
-    "/onboarding"
+    "/onboarding",
+    "/verify"
   ];
 
   const shouldHide =
@@ -511,11 +512,12 @@ export default function Navbar() {
                   >
                     Courses
                   </Link>
+                  <Link href="/career" className="text-sm font-medium text-gray-700 hover:text-blue-600">Career</Link>
                   <Link
-                    href="/mentors"
+                    href="/instructors"
                     className="text-sm font-medium text-gray-700 hover:text-blue-600"
                   >
-                    Mentors
+                    Instructors
                   </Link>
                   <Link href="/verify" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                     Verify certificate
@@ -635,13 +637,14 @@ export default function Navbar() {
                   <FiBook size={20} className="text-gray-500" />
                   Courses
                 </Link>
+                <Link href="/career" className="flex items-center gap-3 px-4 py-3.5 text-gray-700 hover:bg-gray-200 font-medium transition-all" onClick={closeMenu}><FiTrendingUp size={20} className="text-gray-500"/>Career</Link>
                 <Link
-                  href="/mentors"
+                  href="/instructors"
                   className="flex items-center gap-3 px-4 py-3.5 text-gray-700 hover:bg-gray-200 font-medium transition-all"
                   onClick={closeMenu}
                 >
                   <FiUsers size={20} className="text-gray-500" />
-                  Mentors
+                  Instructors
                 </Link>
                 <Link href="/verify" className="flex items-center gap-3 px-4 py-3.5 text-gray-700 hover:bg-gray-200 font-medium transition-all" onClick={closeMenu}>
                   <FiBook size={20} className="text-gray-500" />

@@ -87,7 +87,7 @@ export default function PublicInstructorProfilePage({ id, initialProfile }: { id
 
   if (loading) return <main className="grid min-h-screen place-items-center bg-[#f7f8fb]"><div className="flex items-center gap-3 text-sm text-slate-600"><Loader2 size={18} className="animate-spin text-indigo-700"/>Loading instructor profile…</div></main>;
 
-  if (error || !profile) return <main className="mx-auto grid min-h-screen max-w-3xl place-items-center bg-[#f7f8fb] px-5"><div className="w-full border border-slate-200 bg-white p-8 text-center"><h1 className="text-xl font-bold text-slate-900">Instructor profile unavailable</h1><p className="mt-2 text-sm text-slate-600">{error || "This instructor is not available."}</p><Link href="/mentors" className="mt-5 inline-flex items-center gap-2 bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white"><ArrowLeft size={16}/>Browse mentors</Link></div></main>;
+  if (error || !profile) return <main className="mx-auto grid min-h-screen max-w-3xl place-items-center bg-[#f7f8fb] px-5"><div className="w-full border border-slate-200 bg-white p-8 text-center"><h1 className="text-xl font-bold text-slate-900">Instructor profile unavailable</h1><p className="mt-2 text-sm text-slate-600">{error || "This instructor is not available."}</p><Link href="/instructors" className="mt-5 inline-flex items-center gap-2 bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white"><ArrowLeft size={16}/>Browse instructors</Link></div></main>;
 
   const expertise = [...new Set([...listValues(profile.expertise), ...listValues(profile.skills)])];
   const offerings = listValues(profile.offeringType);
@@ -98,7 +98,7 @@ export default function PublicInstructorProfilePage({ id, initialProfile }: { id
   return (
     <main className="min-h-screen bg-[#f7f8fb] pb-16 pt-6 sm:pt-10">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <Link href="/mentors" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-indigo-700"><ArrowLeft size={16}/>All mentors</Link>
+        <Link href="/instructors" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-indigo-700"><ArrowLeft size={16}/>All instructors</Link>
 
         <section className="grid overflow-hidden border border-slate-200 bg-white lg:grid-cols-[320px_minmax(0,1fr)]">
           <div className="relative min-h-[280px] bg-slate-100 lg:min-h-full">

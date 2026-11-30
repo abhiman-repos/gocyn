@@ -51,13 +51,21 @@ function instructorHeaders(json = false): HeadersInit {
 }
 async function responseData(response: Response) {
   const data = await response.json().catch(() => ({}));
-  if (!response.ok)
+  if (!response.ok) {
+    const fieldErrors = data && typeof data === "object"
+      ? Object.entries(data).map(([key, value]) => {
+          const label = key === "title" ? "Course title" : key.replaceAll("_", " ");
+          const message = Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : "";
+          return message ? `${label}: ${message}` : "";
+        }).filter(Boolean).join("\n")
+      : "";
     throw new Error(
       data.detail ||
         data.message ||
-        JSON.stringify(data) ||
+        fieldErrors ||
         `Request failed (${response.status}).`,
     );
+  }
   return data;
 }
 const fileKey = (file: File) =>
@@ -89,6 +97,7 @@ type VideoMetadata = {
   previewUnsupported?: boolean;
   error?: string;
 };
+type CourseModule = { id: string; title: string };
 
 const YOUTUBE_RATIO = 16 / 9;
 const RATIO_TOLERANCE = 0.03;
@@ -296,6 +305,7 @@ function putPart(
   url: string,
   body: Blob,
   onProgress: (loaded: number) => void,
+  setActiveRequest: (request: XMLHttpRequest | null) => void,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -304,6 +314,7 @@ function putPart(
       if (event.lengthComputable) onProgress(event.loaded);
     };
     request.onload = () => {
+      setActiveRequest(null);
       if (request.status < 200 || request.status >= 300)
         return reject(
           new Error(`Storage rejected the video part (${request.status}).`),
@@ -318,13 +329,16 @@ function putPart(
         );
       resolve(etag);
     };
-    request.onerror = () =>
+    request.onerror = () => {
+      setActiveRequest(null);
       reject(
         new Error(
           "The browser could not reach video storage. Make sure Docker/Floci is running, the course media bucket was initialized, and the frontend origin is allowed by COURSE_UPLOAD_ALLOWED_ORIGINS.",
         ),
       );
-    request.onabort = () => reject(new Error("Video upload was cancelled."));
+    };
+    request.onabort = () => { setActiveRequest(null); reject(new Error("UPLOAD_PART_INTERRUPTED")); };
+    setActiveRequest(request);
     request.send(body);
   });
 }
@@ -354,6 +368,9 @@ export default function CourseUploadStepper({
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const uploadRequestRef = useRef<XMLHttpRequest | null>(null);
+  const uploadControlRef = useRef<{ paused: boolean; cancelled: boolean; resume?: () => void }>({ paused: false, cancelled: false });
   const playbackUrls = useRef(new Set<string>());
   const [draft, setDraft] = useState<CourseDraft>({
     title: "",
@@ -367,6 +384,8 @@ export default function CourseUploadStepper({
     certificate_delivery: "manual",
   });
   const [files, setFiles] = useState<File[]>([]);
+  const [modules, setModules] = useState<CourseModule[]>([{ id: "module-1", title: "Module 1" }]);
+  const [fileModules, setFileModules] = useState<Record<string, string>>({});
   const [lessonTitles, setLessonTitles] = useState<Record<string, string>>({});
   const [lessonOrders, setLessonOrders] = useState<Record<string, number>>({});
   const [previewLesson, setPreviewLesson] = useState("");
@@ -380,14 +399,29 @@ export default function CourseUploadStepper({
   const [courseThumbnailUploaded, setCourseThumbnailUploaded] = useState(false);
   const [thumbnailChecking, setThumbnailChecking] = useState(false);
   const [courseId, setCourseId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  const [sectionIds, setSectionIds] = useState<Record<string, string>>({});
   const [completed, setCompleted] = useState<string[]>([]);
+  const [lessonIdsByFile, setLessonIdsByFile] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [transfer, setTransfer] = useState<Transfer | null>(null);
+  const [uploadPaused, setUploadPaused] = useState(false);
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [videoDragActive, setVideoDragActive] = useState(false);
+  const [submittedForReview, setSubmittedForReview] = useState(false);
+  const [replaceTargetKey, setReplaceTargetKey] = useState("");
+  const [autoUploadBusy, setAutoUploadBusy] = useState(false);
+  const [activeUploadKey, setActiveUploadKey] = useState("");
+  const [failedUploadKeys, setFailedUploadKeys] = useState<string[]>([]);
+  const [uploadRetryVersion, setUploadRetryVersion] = useState(0);
+  const autoUploadBusyRef = useRef(false);
+  const autoUploadStartedRef = useRef(new Set<string>());
+  const activeUploadKeyRef = useRef("");
+  const modulesRef = useRef(modules);
+  const fileModulesRef = useRef(fileModules);
+  modulesRef.current = modules;
+  fileModulesRef.current = fileModules;
 
   useEffect(() => () => {
     playbackUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -421,6 +455,44 @@ export default function CourseUploadStepper({
 
   const update = (key: keyof CourseDraft, value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
+  const saveModuleName = async (moduleId: string, title: string) => {
+    const sectionId = sectionIds[moduleId];
+    if (!courseId || !sectionId) return;
+    const moduleIndex = modules.findIndex(module => module.id === moduleId);
+    try {
+      await responseData(await fetch(`${API}/api/instructors/courses/modules/${sectionId}/`, {
+        method: "PATCH", headers: instructorHeaders(true),
+        body: JSON.stringify({ title: title.trim() || `Module ${moduleIndex + 1}`, position: moduleIndex }),
+      }));
+    } catch (error: any) { toast.error(error.message || "Could not save the module name."); }
+  };
+  const assignFileModule = async (key: string, moduleId: string) => {
+    const previousModuleId = fileModules[key];
+    setFileModules(current => ({ ...current, [key]: moduleId }));
+    const lessonId = lessonIdsByFile[key];
+    if (!lessonId) return;
+    try {
+      let destinationSectionId = sectionIds[moduleId];
+      if (!destinationSectionId && courseId) {
+        const moduleIndex = modules.findIndex(module => module.id === moduleId);
+        const module = modules[moduleIndex];
+        const created = await responseData(await fetch(`${API}/api/instructors/courses/${courseId}/modules/`, {
+          method: "POST", headers: instructorHeaders(true),
+          body: JSON.stringify({ title: module?.title.trim() || `Module ${moduleIndex + 1}`, position: moduleIndex + 1 }),
+        }));
+        destinationSectionId = created.section_id;
+        setSectionIds(current => ({ ...current, [moduleId]: destinationSectionId! }));
+      }
+      if (!destinationSectionId) throw new Error("Save the course draft before moving this lesson.");
+      await responseData(await fetch(`${API}/api/instructors/courses/lessons/${lessonId}/`, {
+        method: "PATCH", headers: instructorHeaders(true),
+        body: JSON.stringify({ module_id: destinationSectionId }),
+      }));
+    } catch (error: any) {
+      setFileModules(current => ({ ...current, [key]: previousModuleId || modules[0]?.id || "module-1" }));
+      toast.error(error.message || "Could not move this lesson to that module.");
+    }
+  };
   const addVideoFiles = (picked: File[]) => {
     const invalid = picked.find(
       (file) =>
@@ -434,6 +506,7 @@ export default function CourseUploadStepper({
       (file) => !files.some((existing) => fileKey(existing) === fileKey(file)),
     );
     setFiles((current) => [...current, ...additions]);
+    if (additions.length) setFileModules((current) => ({ ...current, ...Object.fromEntries(additions.map((file) => [fileKey(file), modules[0]?.id || "module-1"])) }));
     setLessonTitles((current) => ({ ...current, ...Object.fromEntries(additions.map((file) => [fileKey(file), file.name.replace(/\.[^.]+$/, "").slice(0, 180)])) }));
     setLessonOrders((current) => ({ ...current, ...Object.fromEntries(additions.map((file, index) => [fileKey(file), files.length + index + 1])) }));
     for (const file of additions) {
@@ -457,9 +530,69 @@ export default function CourseUploadStepper({
     }
   };
 
+  const addModule = () => setModules((current) => [...current, { id: `module-${crypto.randomUUID()}`, title: `Module ${current.length + 1}` }]);
+  const removeModule = (moduleId: string) => {
+    if (modules.length <= 1) return toast.error("A course needs at least one module.");
+    if (files.some((file) => fileModules[fileKey(file)] === moduleId)) return toast.error("Move or remove this module’s videos before deleting it.");
+    setModules((current) => current.filter((module) => module.id !== moduleId));
+  };
+  const toggleUploadPause = () => {
+    if (!uploadControlRef.current.paused) {
+      uploadControlRef.current.paused = true;
+      setUploadPaused(true);
+      return;
+    }
+    uploadControlRef.current.paused = false;
+    setUploadPaused(false);
+    uploadControlRef.current.resume?.();
+    uploadControlRef.current.resume = undefined;
+  };
+  const cancelUpload = () => {
+    uploadControlRef.current.cancelled = true;
+    uploadControlRef.current.paused = false;
+    setUploadPaused(false);
+    uploadControlRef.current.resume?.();
+    uploadControlRef.current.resume = undefined;
+    uploadRequestRef.current?.abort();
+  };
+
   const selectFiles = (event: ChangeEvent<HTMLInputElement>) => {
     addVideoFiles(Array.from(event.target.files || []));
     event.target.value = "";
+  };
+
+  const replaceVideoFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const replacement = event.target.files?.[0];
+    event.target.value = "";
+    if (!replacement || !replaceTargetKey) return;
+    if (!VIDEO_TYPES.has(replacement.type) || !/\.(mp4|mov|avi)$/i.test(replacement.name)) return toast.error("Choose an MP4, MOV, or AVI file.");
+    if (replacement.size > 5 * 1024 * 1024 * 1024) return toast.error("Each video must be 5 GB or smaller.");
+    const oldFile = files.find(file => fileKey(file) === replaceTargetKey);
+    if (!oldFile) return;
+    if (files.some(file => fileKey(file) === fileKey(replacement) && file !== oldFile)) return toast.error("That video is already in this course.");
+    const oldLessonId = lessonIdsByFile[replaceTargetKey];
+    if (oldLessonId) {
+      try { await responseData(await fetch(`${API}/api/instructors/courses/lessons/${oldLessonId}/`, { method: "DELETE", headers: instructorHeaders() })); }
+      catch (error: any) { setReplaceTargetKey(""); return toast.error(error.message || "Could not replace the uploaded lesson video."); }
+    }
+    autoUploadStartedRef.current.delete(replaceTargetKey);
+    autoUploadStartedRef.current.delete(fileKey(replacement));
+    const oldMetadata = videoMetadata[replaceTargetKey];
+    if (oldMetadata?.previewUrl) URL.revokeObjectURL(oldMetadata.previewUrl);
+    if (oldMetadata?.playbackUrl) { URL.revokeObjectURL(oldMetadata.playbackUrl); playbackUrls.current.delete(oldMetadata.playbackUrl); }
+    const newKey = fileKey(replacement);
+    const playbackUrl = URL.createObjectURL(replacement);
+    playbackUrls.current.add(playbackUrl);
+    setFiles(current => current.map(file => file === oldFile ? replacement : file));
+    setFileModules(current => ({ ...current, [newKey]: current[replaceTargetKey] || modules[0]?.id || "module-1" }));
+    setLessonTitles(current => { const next = { ...current, [newKey]: replacement.name.replace(/\.[^.]+$/, "").slice(0, 180) }; delete next[replaceTargetKey]; return next; });
+    setLessonOrders(current => { const next = { ...current, [newKey]: current[replaceTargetKey] || files.indexOf(oldFile) + 1 }; delete next[replaceTargetKey]; return next; });
+    setVideoMetadata(current => { const next = { ...current, [newKey]: { loading: true, playbackUrl } }; delete next[replaceTargetKey]; return next; });
+    setLessonIdsByFile(current => { const next = { ...current }; delete next[replaceTargetKey]; delete next[newKey]; return next; });
+    setCompleted(current => current.filter(key => key !== replaceTargetKey && key !== newKey));
+    if (previewLesson === replaceTargetKey) setPreviewLesson("");
+    inspectVideo(replacement).then(metadata => setVideoMetadata(current => ({ ...current, [newKey]: { loading: false, playbackUrl, ...metadata } }))).catch(error => setVideoMetadata(current => ({ ...current, [newKey]: { loading: false, playbackUrl, error: error.message } })));
+    setReplaceTargetKey("");
   };
 
   const dropVideoFiles = (event: DragEvent<HTMLLabelElement>) => {
@@ -468,7 +601,15 @@ export default function CourseUploadStepper({
     addVideoFiles(Array.from(event.dataTransfer.files || []));
   };
 
-  const removeFile = (file: File) => {
+  const removeFile = async (file: File) => {
+    const key = fileKey(file);
+    if (activeUploadKey === key) return toast.error("Cancel or wait for this video upload to finish before removing it.");
+    autoUploadStartedRef.current.delete(key);
+    const lessonId = lessonIdsByFile[key];
+    if (lessonId) {
+      try { await responseData(await fetch(`${API}/api/instructors/courses/lessons/${lessonId}/`, { method: "DELETE", headers: instructorHeaders() })); }
+      catch (error: any) { return toast.error(error.message || "Could not remove the uploaded lesson."); }
+    }
     const metadata = videoMetadata[fileKey(file)];
     if (metadata?.previewUrl) URL.revokeObjectURL(metadata.previewUrl);
     if (metadata?.playbackUrl) {
@@ -477,10 +618,13 @@ export default function CourseUploadStepper({
     }
     if (previewLesson === fileKey(file)) setPreviewLesson("");
     setFiles((current) =>
-      current.filter((item) => fileKey(item) !== fileKey(file)),
+      current.filter((item) => fileKey(item) !== key),
     );
-    setLessonTitles((current) => { const next = { ...current }; delete next[fileKey(file)]; return next; });
-    setLessonOrders((current) => { const next = { ...current }; delete next[fileKey(file)]; return next; });
+    setFileModules((current) => { const next = { ...current }; delete next[key]; return next; });
+    setLessonTitles((current) => { const next = { ...current }; delete next[key]; return next; });
+    setLessonOrders((current) => { const next = { ...current }; delete next[key]; return next; });
+    setCompleted((current) => current.filter((item) => item !== key));
+    setLessonIdsByFile((current) => { const next = { ...current }; delete next[key]; return next; });
     setVideoMetadata((current) => {
       const next = { ...current };
       delete next[fileKey(file)];
@@ -505,8 +649,11 @@ export default function CourseUploadStepper({
     index: number,
   ) => {
     const key = fileKey(file);
+    activeUploadKeyRef.current = key;
+    setActiveUploadKey(key);
     const baseName =
       (lessonTitles[key]?.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 180) || `Lesson ${index + 1}`;
+    setProgress(`Preparing “${baseName}” for upload…`);
     const lesson = await responseData(
       await fetch(
         `${API}/api/instructors/courses/sections/${activeSectionId}/lessons/`,
@@ -546,6 +693,10 @@ export default function CourseUploadStepper({
         partNumber <= initiated.part_count;
         partNumber++
       ) {
+        while (uploadControlRef.current.paused && !uploadControlRef.current.cancelled) {
+          await new Promise<void>((resolve) => { uploadControlRef.current.resume = resolve; });
+        }
+        if (uploadControlRef.current.cancelled) throw new Error("UPLOAD_CANCELLED");
         setProgress(
           `Uploading ${file.name}: part ${partNumber} of ${initiated.part_count}`,
         );
@@ -560,7 +711,10 @@ export default function CourseUploadStepper({
           start,
           Math.min(start + initiated.part_size, file.size),
         );
-        const etag = await putPart(part.url, chunk, (partLoaded) => {
+        let etag = "";
+        while (!etag) {
+          try {
+            etag = await putPart(part.url, chunk, (partLoaded) => {
           const now = performance.now();
           const elapsed = (now - lastAt) / 1000;
           const totalLoaded = uploadedBytes + partLoaded;
@@ -580,7 +734,17 @@ export default function CourseUploadStepper({
             eta:
               smoothedSpeed > 0 ? (file.size - totalLoaded) / smoothedSpeed : 0,
           });
-        });
+            }, (request) => { uploadRequestRef.current = request; });
+          } catch (uploadError: any) {
+            if (uploadError?.message !== "UPLOAD_PART_INTERRUPTED") throw uploadError;
+            if (uploadControlRef.current.cancelled) throw new Error("UPLOAD_CANCELLED");
+            if (!uploadControlRef.current.paused) throw new Error("Video upload was interrupted. Resume the upload and retry.");
+          }
+          while (uploadControlRef.current.paused && !uploadControlRef.current.cancelled) {
+            await new Promise<void>((resolve) => { uploadControlRef.current.resume = resolve; });
+          }
+          if (uploadControlRef.current.cancelled) throw new Error("UPLOAD_CANCELLED");
+        }
         parts.push({ part_number: partNumber, etag });
         uploadedBytes += chunk.size;
         lastLoaded = uploadedBytes;
@@ -608,24 +772,107 @@ export default function CourseUploadStepper({
         );
       }
     } catch (err) {
-      await fetch(
-        `${API}/api/instructors/courses/videos/${initiated.video_id}/`,
-        { method: "DELETE", headers: instructorHeaders() },
-      ).catch(() => undefined);
+      await fetch(`${API}/api/instructors/courses/lessons/${lesson.lesson_id}/`, { method: "DELETE", headers: instructorHeaders() }).catch(() => undefined);
       throw err;
     }
     setCompleted((current) => [...current, fileKey(file)]);
+    setLessonIdsByFile((current) => ({ ...current, [fileKey(file)]: lesson.lesson_id }));
     setTransfer((current) =>
       current?.fileName === file.name
         ? { ...current, loaded: file.size, speed: current.speed, eta: 0 }
         : current,
     );
     setProgress(`Uploaded ${file.name}; moderation is queued.`);
+    activeUploadKeyRef.current = "";
+    setActiveUploadKey("");
+  };
+
+  useEffect(() => {
+    const nextFile = files.find((file) => !completed.includes(fileKey(file)) && !autoUploadStartedRef.current.has(fileKey(file)));
+    const metadata = nextFile ? videoMetadata[fileKey(nextFile)] : null;
+    const readyFiles = nextFile && metadata && !metadata.loading && !metadata.error && metadata.width && metadata.height
+      && isYouTubeLandscape(metadata.width, metadata.height) ? [nextFile] : [];
+    if (!readyFiles.length || autoUploadBusyRef.current || busy || submittedForReview) return;
+
+    autoUploadBusyRef.current = true;
+    setAutoUploadBusy(true);
+    setFailedUploadKeys([]);
+    uploadControlRef.current = { paused: false, cancelled: false };
+    setUploadPaused(false);
+    void (async () => {
+      let activeCourseId = courseId;
+      const activeSectionIds = { ...sectionIds };
+      if (!activeCourseId) {
+        setProgress("Preparing a private course draft for your videos…");
+        const draftResult = await responseData(await fetch(`${API}/api/instructors/courses/`, {
+          method: "POST", headers: instructorHeaders(true),
+          body: JSON.stringify({
+            title: "Untitled course draft",
+            description: "Draft course description awaiting instructor details.",
+            category: "Web Development", level: "Beginner", duration: "", price: "0",
+            learning_outcomes: [], prerequisites: "", certificate_delivery: "manual",
+          }),
+        }));
+        activeCourseId = draftResult.course_id;
+        setCourseId(activeCourseId);
+      }
+      for (const file of readyFiles) {
+        const key = fileKey(file);
+        if (uploadControlRef.current.cancelled) throw new Error("UPLOAD_CANCELLED");
+        autoUploadStartedRef.current.add(key);
+        activeUploadKeyRef.current = key;
+        setActiveUploadKey(key);
+        const currentModules = modulesRef.current;
+        const module = currentModules.find((item) => item.id === fileModulesRef.current[key]) || currentModules[0];
+        const moduleIndex = Math.max(0, currentModules.findIndex(item => item.id === module.id));
+        let activeSectionId = activeSectionIds[module.id];
+        if (!activeSectionId) {
+          setProgress(`Preparing ${module.title || `Module ${moduleIndex + 1}`}…`);
+          const section = await responseData(await fetch(`${API}/api/instructors/courses/${activeCourseId}/sections/`, {
+            method: "POST", headers: instructorHeaders(true),
+            body: JSON.stringify({ title: module.title.trim() || `Module ${moduleIndex + 1}`, position: moduleIndex }),
+          }));
+          activeSectionId = section.section_id;
+          activeSectionIds[module.id] = activeSectionId;
+          setSectionIds({ ...activeSectionIds });
+        }
+        await uploadFile(activeCourseId, activeSectionId, file, files.indexOf(file));
+      }
+    })().catch((uploadError: any) => {
+      if (activeUploadKeyRef.current) setFailedUploadKeys(current => [...new Set([...current, activeUploadKeyRef.current])]);
+      else {
+        readyFiles.forEach(file => autoUploadStartedRef.current.add(fileKey(file)));
+        setFailedUploadKeys(current => [...new Set([...current, ...readyFiles.map(fileKey)])]);
+      }
+      const message = uploadError?.message === "UPLOAD_CANCELLED"
+        ? "Upload cancelled. Use Retry or change the video to continue."
+        : uploadError?.message || "Could not upload the selected video.";
+      setError(message);
+      toast.error(message);
+    }).finally(() => {
+      autoUploadBusyRef.current = false;
+      setAutoUploadBusy(false);
+      setTransfer(null);
+      uploadRequestRef.current = null;
+      activeUploadKeyRef.current = "";
+      setActiveUploadKey("");
+      setProgress("Selected video uploads are complete. Finish course details, then submit for review.");
+      setUploadRetryVersion(version => version + 1);
+    });
+  // Upload each newly selected, validated video immediately into a private draft.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, videoMetadata, completed, courseId, sectionIds, modules, fileModules, busy, submittedForReview, uploadRetryVersion]);
+
+  const retryVideoUpload = (key: string) => {
+    autoUploadStartedRef.current.delete(key);
+    setFailedUploadKeys(current => current.filter(item => item !== key));
+    setUploadRetryVersion(version => version + 1);
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    if (autoUploadBusyRef.current) return setError("Let the current video upload finish or cancel it before submitting the course.");
     if (thumbnailChecking) return setError("Wait for the course thumbnail’s 16:9 check to finish.");
     if (files.some((file) => {
       const metadata = videoMetadata[fileKey(file)];
@@ -638,33 +885,38 @@ export default function CourseUploadStepper({
         "Add at least one video lesson before submitting the course.",
       );
     setBusy(true);
+    uploadControlRef.current = { paused: false, cancelled: false };
+    setUploadPaused(false);
     try {
       let activeCourseId = courseId;
-      let activeSectionId = sectionId;
+      const activeSectionIds = { ...sectionIds };
+      const coursePayload = {
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        category: draft.category,
+        level: draft.level,
+        duration: draft.duration,
+        price: draft.price,
+        learning_outcomes: draft.learning.split("\n").map((value) => value.trim()).filter(Boolean),
+        prerequisites: draft.prerequisites,
+        certificate_delivery: draft.certificate_delivery,
+      };
       if (!activeCourseId) {
         setProgress("Saving course details…");
         const result = await responseData(
           await fetch(`${API}/api/instructors/courses/`, {
             method: "POST",
             headers: instructorHeaders(true),
-            body: JSON.stringify({
-              title: draft.title,
-              description: draft.description,
-              category: draft.category,
-              level: draft.level,
-              duration: draft.duration,
-              price: draft.price,
-              learning_outcomes: draft.learning
-                .split("\n")
-                .map((value) => value.trim())
-                .filter(Boolean),
-              prerequisites: draft.prerequisites,
-              certificate_delivery: draft.certificate_delivery,
-            }),
+            body: JSON.stringify(coursePayload),
           }),
         );
         activeCourseId = result.course_id;
         setCourseId(activeCourseId);
+      } else {
+        setProgress("Saving course details…");
+        await responseData(await fetch(`${API}/api/instructors/courses/${activeCourseId}/`, {
+          method: "PATCH", headers: instructorHeaders(true), body: JSON.stringify(coursePayload),
+        }));
       }
       if (!courseThumbnailUploaded) {
         const thumbnail =
@@ -691,31 +943,41 @@ export default function CourseUploadStepper({
         await responseData(await fetch(`${API}/api/instructors/courses/${activeCourseId}/materials/`, { method: "POST", headers: instructorHeaders(), body: form }));
         setUploadedMaterials(current => [...current, fileKey(material)]);
       }
-      if (!activeSectionId) {
-        setProgress("Creating course section…");
-        const result = await responseData(
-          await fetch(
-            `${API}/api/instructors/courses/${activeCourseId}/sections/`,
-            {
-              method: "POST",
-              headers: instructorHeaders(true),
-              body: JSON.stringify({ title: "Course content", position: 1 }),
-            },
-          ),
-        );
-        activeSectionId = result.section_id;
-        setSectionId(activeSectionId);
-      }
       const remaining = files.filter(
         (file) => !completed.includes(fileKey(file)),
-      ).sort((a, b) => (lessonOrders[fileKey(a)] || files.indexOf(a) + 1) - (lessonOrders[fileKey(b)] || files.indexOf(b) + 1));
-      for (let index = 0; index < remaining.length; index++)
-        await uploadFile(
-          activeCourseId,
-          activeSectionId,
-          remaining[index],
-          completed.length + index,
-        );
+      );
+      for (let moduleIndex = 0; moduleIndex < modules.length; moduleIndex++) {
+        const module = modules[moduleIndex];
+        let activeSectionId = activeSectionIds[module.id];
+        if (!activeSectionId) {
+          setProgress(`Creating ${module.title || `Module ${moduleIndex + 1}`}…`);
+          const result = await responseData(await fetch(
+            `${API}/api/instructors/courses/${activeCourseId}/sections/`,
+            { method: "POST", headers: instructorHeaders(true), body: JSON.stringify({ title: module.title.trim() || `Module ${moduleIndex + 1}`, position: moduleIndex + 1 }) },
+          ));
+          activeSectionId = result.section_id;
+          activeSectionIds[module.id] = activeSectionId;
+          setSectionIds({ ...activeSectionIds });
+        } else {
+          await responseData(await fetch(`${API}/api/instructors/courses/modules/${activeSectionId}/`, {
+            method: "PATCH", headers: instructorHeaders(true),
+            body: JSON.stringify({ title: module.title.trim() || `Module ${moduleIndex + 1}`, position: moduleIndex }),
+          }));
+        }
+        const moduleFiles = remaining
+          .filter((file) => fileModules[fileKey(file)] === module.id)
+          .sort((a, b) => (lessonOrders[fileKey(a)] || files.indexOf(a) + 1) - (lessonOrders[fileKey(b)] || files.indexOf(b) + 1));
+        for (let index = 0; index < moduleFiles.length; index++)
+          await uploadFile(activeCourseId, activeSectionId, moduleFiles[index], index);
+      }
+      for (const file of files) {
+        const lessonId = lessonIdsByFile[fileKey(file)];
+        if (!lessonId) continue;
+        await responseData(await fetch(`${API}/api/instructors/courses/lessons/${lessonId}/`, {
+          method: "PATCH", headers: instructorHeaders(true),
+          body: JSON.stringify({ title: (lessonTitles[fileKey(file)]?.trim() || file.name.replace(/\.[^.]+$/, "")).slice(0, 180), position: lessonOrders[fileKey(file)] || files.indexOf(file) + 1, is_preview: previewLesson === fileKey(file) }),
+        }));
+      }
       setProgress("Submitting course for moderation and admin review…");
       await responseData(
         await fetch(
@@ -726,16 +988,22 @@ export default function CourseUploadStepper({
       toast.success(
         "Course submitted. It will be published after moderation and admin approval.",
       );
-      if (onComplete) onComplete();
-      else router.push("/instructors/dashboard/programs");
+      setSubmittedForReview(true);
     } catch (err: any) {
       const message = err.message || "Could not submit course.";
+      if (message === "UPLOAD_CANCELLED") {
+        setError("Upload cancelled. You can replace the video or start the upload again.");
+        return;
+      }
       setError(message);
       toast.error(message);
     } finally {
       setBusy(false);
       setProgress("");
       setTransfer(null);
+      uploadRequestRef.current = null;
+      activeUploadKeyRef.current = "";
+      setActiveUploadKey("");
     }
   };
 
@@ -749,6 +1017,7 @@ export default function CourseUploadStepper({
       {label}
       <input
         required={required}
+        minLength={key === "title" ? 5 : undefined}
         type={type}
         value={draft[key]}
         onChange={(event) => update(key, event.target.value)}
@@ -761,6 +1030,8 @@ export default function CourseUploadStepper({
     if (step === 0) {
       if (files.length === 0)
         return setError("Add at least one video before continuing.");
+      if (files.some(file => !lessonTitles[fileKey(file)]?.trim()))
+        return setError("Give every video lesson a title before continuing.");
       if (
         files.some(
           (file) =>
@@ -785,6 +1056,10 @@ export default function CourseUploadStepper({
     }
     if (step === 1 && thumbnailChecking)
       return setError("Wait for the course thumbnail’s 16:9 check to finish.");
+    if (step === 1 && draft.title.trim().length < 5)
+      return setError("Course title must contain at least 5 characters.");
+    if (step === 1 && draft.description.trim().length < 30)
+      return setError("Course description must contain at least 30 characters.");
     if (formRef.current?.reportValidity()) setStep(2);
   };
   const reviewRows = [
@@ -804,6 +1079,17 @@ export default function CourseUploadStepper({
     ],
     ["Videos", `${files.length} lesson${files.length === 1 ? "" : "s"}`],
   ];
+  const currentUploadFile = files.find(file => fileKey(file) === activeUploadKey);
+  const currentUploadTitle = currentUploadFile ? lessonTitles[fileKey(currentUploadFile)] || currentUploadFile.name : "Preparing upload…";
+  const currentUploadPercent = transfer ? Math.round((transfer.loaded / transfer.total) * 100) : 0;
+
+  if (submittedForReview) return (
+    <section className="mx-auto flex max-w-2xl flex-col items-center gap-5 rounded-2xl border border-emerald-200 bg-white px-6 py-12 text-center shadow-sm" role="status">
+      <div className="grid h-20 w-20 place-items-center rounded-full bg-emerald-100 text-emerald-700 motion-safe:animate-bounce"><Check className="h-10 w-10" /></div>
+      <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">Upload complete</p><h2 className="mt-2 text-2xl font-bold text-slate-950">Your course is under review</h2><p className="mt-3 text-sm leading-6 text-slate-600">Our team usually reviews courses within 2–3 days. Once approved, your course will be published automatically and we’ll notify you.</p></div>
+      <button type="button" onClick={() => onComplete ? onComplete() : router.push("/instructors/dashboard/programs")} className="rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Back to my courses</button>
+    </section>
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -830,7 +1116,7 @@ export default function CourseUploadStepper({
           <button
             type="button"
             onClick={onClose}
-            disabled={busy}
+            disabled={busy || autoUploadBusy}
             aria-label="Close course uploader"
             className="rounded-none p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-40"
           >
@@ -838,6 +1124,31 @@ export default function CourseUploadStepper({
           </button>
         )}
       </header>
+
+      {files.length > 0 && (
+        <section className="sticky top-0 z-20 space-y-3 rounded-xl border border-indigo-200 bg-white p-4 shadow-md" aria-label="Video upload queue" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="font-semibold text-slate-950">Video upload progress</h2><p className="text-xs text-slate-500">Uploads run one at a time in the order videos were selected.</p></div>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">{completed.length} of {files.length} uploaded</span>
+          </div>
+          {(autoUploadBusy || transfer) && (
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3">
+              <div className="flex items-start justify-between gap-3 text-sm"><div className="min-w-0"><p className="truncate font-semibold text-slate-900">{currentUploadTitle}</p><p className="truncate text-xs text-slate-600">{currentUploadFile?.name}</p><p className="mt-1 text-xs text-indigo-800">{progress || "Upload in progress…"}</p></div><span className="shrink-0 font-bold tabular-nums text-indigo-700">{transfer ? `${currentUploadPercent}%` : "Preparing…"}</span></div>
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-label={`Upload progress for ${currentUploadTitle}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={currentUploadPercent}><div className={`h-full rounded-full bg-indigo-600 transition-[width] duration-150 ${transfer ? "" : "w-1/3 animate-pulse"}`} style={transfer ? { width: `${currentUploadPercent}%` } : undefined} /></div>
+              {transfer && <div className="mt-2 flex justify-between text-xs text-slate-600"><span>{transfer.speed > 0 ? `${formatBytes(transfer.speed)}/s` : "Calculating speed…"}</span><span>{transfer.speed > 0 ? `${formatEta(transfer.eta)} remaining` : "Calculating time remaining…"}</span></div>}
+              <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={toggleUploadPause} className="rounded-md border bg-white px-3 py-2 text-sm font-semibold text-slate-700">{uploadPaused ? "Resume upload" : "Pause after current part"}</button><button type="button" onClick={cancelUpload} className="rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700">Cancel current upload</button></div>
+            </div>
+          )}
+          <ol className="max-h-40 divide-y overflow-y-auto rounded-lg border border-slate-200">
+            {files.map((file, index) => {
+              const key = fileKey(file);
+              const isCurrent = activeUploadKey === key;
+              const status = completed.includes(key) ? "Uploaded" : failedUploadKeys.includes(key) ? "Needs retry" : isCurrent ? (transfer ? `Uploading ${currentUploadPercent}%` : "Preparing upload") : videoMetadata[key]?.loading ? "Checking video" : "Waiting in queue";
+              return <li key={key} className={`flex items-center justify-between gap-3 px-3 py-2 text-xs ${isCurrent ? "bg-indigo-50 font-semibold text-indigo-900" : "bg-white text-slate-600"}`}><span className="min-w-0 truncate"><span className="mr-2 text-slate-400">{String(index + 1).padStart(2, "0")}</span>{lessonTitles[key] || file.name}</span><span className="shrink-0">{status}</span></li>;
+            })}
+          </ol>
+        </section>
+      )}
 
       <ol className="grid grid-cols-3 gap-2" aria-label="Course upload steps">
         {["Upload videos", "Course details", "Review & submit"].map(
@@ -887,7 +1198,22 @@ export default function CourseUploadStepper({
                 onChange={selectFiles}
                 className="sr-only"
               />
+              <input ref={replaceInputRef} type="file" accept=".mp4,.mov,.avi,video/mp4,video/quicktime,video/x-msvideo" onChange={replaceVideoFile} className="sr-only" />
             </label>
+            <div className="space-y-3 rounded-none border border-slate-200 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div><h3 className="font-semibold text-slate-900">Course modules</h3><p className="text-xs text-slate-500">Create editable modules and assign each lesson to its module.</p></div>
+                <button type="button" onClick={addModule} className="border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">+ Add module</button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {modules.map((module, index) => <div key={module.id} className="flex items-end gap-2">
+                  <label className="flex-1 text-xs font-semibold text-slate-600">Module {index + 1} name
+                    <input value={module.title} maxLength={180} onChange={(event) => setModules(current => current.map(item => item.id === module.id ? { ...item, title: event.target.value } : item))} onBlur={(event) => void saveModuleName(module.id, event.currentTarget.value)} className="mt-1 w-full border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900" />
+                  </label>
+                  <button type="button" onClick={() => removeModule(module.id)} aria-label={`Remove ${module.title}`} className="border px-3 py-2 text-sm text-red-700">Remove</button>
+                </div>)}
+              </div>
+            </div>
             {files.length > 0 ? (
               <ul className="divide-y rounded-none border">
                 {files.map((file) => {
@@ -920,9 +1246,14 @@ export default function CourseUploadStepper({
                       </div>
                       <div className="min-w-0 flex-1">
                         <label className="block text-xs font-medium text-gray-600">Lesson title
-                          <input aria-label={`Title for ${file.name}`} maxLength={180} value={lessonTitles[key] || ""} onChange={(event) => setLessonTitles(current => ({ ...current, [key]: event.target.value }))} className="mt-1 w-full border border-gray-300 px-2 py-1 text-sm text-gray-900" />
+                          <input required aria-label={`Title for ${file.name}`} maxLength={180} value={lessonTitles[key] || ""} onChange={(event) => setLessonTitles(current => ({ ...current, [key]: event.target.value }))} className="mt-1 w-full border border-gray-300 px-2 py-1 text-sm text-gray-900" />
                         </label>
                         <div className="mt-2 flex flex-wrap items-center gap-3">
+                          <label className="text-xs text-gray-600">Module
+                            <select disabled={activeUploadKey === key} value={fileModules[key] || modules[0]?.id || ""} onChange={(event) => void assignFileModule(key, event.target.value)} className="ml-2 border border-gray-300 px-2 py-1 text-gray-900 disabled:bg-gray-100">
+                              {modules.map((module, moduleIndex) => <option key={module.id} value={module.id}>{module.title || `Module ${moduleIndex + 1}`}</option>)}
+                            </select>
+                          </label>
                           <label className="text-xs text-gray-600">Play order
                             <select value={lessonOrders[key] || files.indexOf(file) + 1} onChange={(event) => setLessonOrders(current => ({ ...current, [key]: Number(event.target.value) }))} className="ml-2 border border-gray-300 px-2 py-1 text-gray-900">
                               {files.map((_, orderIndex) => <option key={orderIndex} value={orderIndex + 1}>{orderIndex + 1}</option>)}
@@ -932,8 +1263,14 @@ export default function CourseUploadStepper({
                         </div>
                         <p className="mt-1 text-xs text-gray-500">
                           {completed.includes(key)
-                            ? "Uploaded"
-                            : `${formatBytes(file.size)} · Ready`}
+                            ? "Uploaded to your private course draft"
+                            : failedUploadKeys.includes(key)
+                              ? "Upload failed"
+                              : activeUploadKey === key && transfer
+                                ? `Uploading · ${Math.round((transfer.loaded / transfer.total) * 100)}%`
+                                : metadata?.loading
+                                  ? "Checking video before upload…"
+                                  : "Upload queued"}
                           {metadata?.durationSeconds
                             ? ` · ${formatDuration(metadata.durationSeconds)}`
                             : metadata && !metadata.loading && !metadata.error ? " · Duration unavailable" : ""}
@@ -947,14 +1284,11 @@ export default function CourseUploadStepper({
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => removeFile(file)}
-                        className="shrink-0 text-xs font-medium text-red-600 disabled:opacity-50"
-                      >
-                        Remove
-                      </button>
+                      <div className="flex shrink-0 flex-col gap-2">
+                        <button type="button" disabled={busy || activeUploadKey === key} onClick={() => { setReplaceTargetKey(key); replaceInputRef.current?.click(); }} className="text-xs font-semibold text-indigo-700 disabled:opacity-50">Change video</button>
+                        {failedUploadKeys.includes(key) && <button type="button" disabled={autoUploadBusy} onClick={() => retryVideoUpload(key)} className="text-xs font-semibold text-amber-700 disabled:opacity-50">Retry upload</button>}
+                        <button type="button" disabled={busy || activeUploadKey === key} onClick={() => void removeFile(file)} className="text-xs font-medium text-red-600 disabled:opacity-50">Remove</button>
+                      </div>
                     </li>
                   );
                 })}
@@ -974,6 +1308,7 @@ export default function CourseUploadStepper({
           <section className="grid gap-4 rounded-none border bg-white p-5 sm:grid-cols-2">
             <h2 className="font-semibold sm:col-span-2">Course information</h2>
             {input("Course title", "title")}
+            <p className="text-xs text-gray-500 sm:col-span-2 -mt-3">Use at least 5 characters. This title is saved with the course; each lesson title is saved separately.</p>
             <label className="block text-sm font-medium text-gray-700">
               Category
               <select
@@ -1147,7 +1482,7 @@ export default function CourseUploadStepper({
                   key={fileKey(file)}
                   className="flex justify-between gap-3 px-3 py-2 text-sm"
                 >
-                  <span className="truncate">{file.name}</span>
+                  <span className="min-w-0 truncate"><span className="block truncate font-semibold text-slate-800">{lessonTitles[fileKey(file)] || "Untitled lesson"}</span><span className="block truncate text-xs text-slate-500">Selected file: {file.name}</span></span>
                   <span className="shrink-0 text-gray-500">
                     {completed.includes(fileKey(file))
                       ? "Uploaded"
@@ -1156,47 +1491,6 @@ export default function CourseUploadStepper({
                 </li>
               ))}
             </ul>
-            {transfer && (
-              <div className="rounded-none border p-4" aria-live="polite">
-                <div className="mb-2 flex justify-between gap-3 text-sm">
-                  <span className="truncate font-semibold text-gray-800">
-                    Uploading {transfer.fileName}
-                  </span>
-                  <span className="font-semibold tabular-nums text-blue-700">
-                    {Math.round((transfer.loaded / transfer.total) * 100)}%
-                  </span>
-                </div>
-                <div
-                  className="h-2.5 overflow-hidden rounded-none bg-gray-200"
-                  role="progressbar"
-                  aria-label={`Upload progress for ${transfer.fileName}`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(
-                    (transfer.loaded / transfer.total) * 100,
-                  )}
-                >
-                  <div
-                    className="h-full rounded-none bg-blue-600 transition-[width] duration-150"
-                    style={{
-                      width: `${Math.min(100, (transfer.loaded / transfer.total) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <div className="mt-2 flex justify-between text-xs text-gray-600">
-                  <span>
-                    {transfer.speed > 0
-                      ? `${formatBytes(transfer.speed)}/s`
-                      : "Calculating speed…"}
-                  </span>
-                  <span>
-                    {transfer.speed > 0
-                      ? `${formatEta(transfer.eta)} remaining`
-                      : "Calculating time remaining…"}
-                  </span>
-                </div>
-              </div>
-            )}
           </section>
         )}
 
@@ -1208,18 +1502,10 @@ export default function CourseUploadStepper({
             {error}
           </p>
         )}
-        {progress && (
-          <p
-            aria-live="polite"
-            className="rounded-none bg-blue-50 p-3 text-sm text-blue-800"
-          >
-            {progress}
-          </p>
-        )}
         <div className="flex justify-between gap-3 border-t pt-4">
           {step > 0 ? (
             <button
-              disabled={busy}
+              disabled={busy || autoUploadBusy}
               type="button"
               onClick={() => {
                 setError("");
@@ -1244,14 +1530,16 @@ export default function CourseUploadStepper({
             </button>
           ) : (
             <button
-              disabled={busy}
+              disabled={busy || autoUploadBusy}
               type="submit"
               className="rounded-none bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {busy
                 ? "Uploading…"
+                : autoUploadBusy
+                  ? "Uploading selected videos…"
                 : courseId
-                  ? "Continue and submit"
+                  ? "Submit course for review"
                   : "Upload and submit course"}
             </button>
           )}

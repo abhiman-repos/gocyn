@@ -1,252 +1,63 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  MdAdd,
-  MdEdit,
-  MdDelete,
-  MdStar,
-  MdEmail,
-  MdWarning,
-  MdPersonOutline,
-  MdCheckCircle
-} from "react-icons/md";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/src/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { APP_API_BASE } from "@/src/lib/apiBases";
+import { ExternalLink, Plus, Search, Trash2, UserRound, Users } from "lucide-react";
 
-const API = process.env.NEXT_PUBLIC_APP_URL ;
+type Instructor = { _id: string; name: string; email: string; imageUrl?: string; bio?: string; expertise?: string | string[]; status?: string; company?: string; currentRole?: string };
+const expertiseList = (value?: string | string[]) => Array.isArray(value) ? value : (value || "").split(",").map(item => item.trim()).filter(Boolean);
 
-export default function Mentors() {
-  const [mentors, setMentors] = useState<any[]>([]);
+export default function InstructorDirectoryPage() {
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
 
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [showSuccess, setShowSuccess] = useState(false);
-
-  const fetchMentors = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const res = await fetch(`${API}/api/mentors/list/`, { method: "GET" });
-      const data = await res.json();
-      setMentors(data);
-    } catch (err) {
-      console.error(err);
+      const response = await fetch(`${APP_API_BASE}/api/mentors/list/`, { cache: "no-store" });
+      const data = await response.json().catch(() => []);
+      if (!response.ok) throw new Error(data.detail || "Could not load instructors.");
+      setInstructors(Array.isArray(data) ? data : data.instructors || data.mentors || []);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load instructors.");
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchMentors();
   }, []);
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
+  useEffect(() => { void load(); }, [load]);
+
+  const visible = useMemo(() => instructors.filter(item => `${item.name} ${item.email} ${item.company || ""} ${item.currentRole || ""} ${expertiseList(item.expertise).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())), [instructors, query]);
+
+  const remove = async (item: Instructor) => {
+    if (!window.confirm(`Remove instructor profile for ${item.name}? This cannot be undone.`)) return;
     try {
-      const res = await fetch(`${API}/api/delete_mentor/${deleteId}/`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        setMentors((prev) => prev.filter((m) => m._id !== deleteId));
-        setDeleteId(null);
-        setTimeout(() => setShowSuccess(true), 300);
-        setTimeout(() => setShowSuccess(false), 2800);
+      const response = await fetch(`${APP_API_BASE}/api/delete_mentor/${item._id}/`, { method: "DELETE" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "Could not remove this instructor.");
       }
-    } catch (err) {
-      console.error(err);
-      toast.error("Error deleting mentor");
+      setInstructors(rows => rows.filter(row => row._id !== item._id));
+      toast.success("Instructor profile removed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove instructor.");
     }
   };
 
-  const selectedForDelete = mentors.find((m) => m._id === deleteId);
+  return <main className="mx-auto max-w-7xl space-y-6 pb-10">
+    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+      <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-700">Admin workspace / People</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Instructor directory</h1><p className="mt-1 text-sm text-slate-600">Manage published instructor profiles and keep their expertise information current.</p></div>
+      <Link href="/admin/mentors/add" className="inline-flex items-center gap-2 border border-indigo-700 bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800"><Plus size={16}/>Add instructor</Link>
+    </header>
 
-  return (
-    <div className="min-h-screen bg-gray-50/10 pb-10">
-      {/* HEADER – responsive sizing */}
-      <div className="flex justify-between items-center px-4 sm:px-6 py-6 sm:py-10 max-w-[1800px] mx-auto">
-        {/* Left Title Area */}
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="p-2 sm:p-3 bg-indigo-100 rounded-xl sm:rounded-2xl">
-            <MdPersonOutline className="text-indigo-600 text-2xl sm:text-3xl" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-3xl font-black text-gray-900 tracking-tight">
-              Mentors
-            </h1>
-            <p className="text-[9px] sm:text-[10px] text-gray-400 font-bold uppercase tracking-[0.2em] sm:tracking-[0.3em] mt-0.5 sm:mt-1">
-              Admin Panel Control
-            </p>
-          </div>
-        </div>
+    <section className="grid gap-3 sm:grid-cols-2"><article className="flex items-center gap-3 border border-slate-200 bg-white p-4"><span className="bg-indigo-50 p-2 text-indigo-700"><Users size={18}/></span><div><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Published profiles</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-950">{instructors.length.toLocaleString("en-IN")}</p></div></article><label className="flex items-center gap-2 border border-slate-300 bg-white px-3"><Search size={16} className="text-slate-400"/><input aria-label="Search instructors" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name, email, or expertise" className="w-full py-3 text-sm outline-none"/></label></section>
 
-        <Link href="/admin/mentors/add">
-          <button className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 bg-indigo-600 text-white  transition-colors hover:bg-indigo-700 active:scale-95 font-bold text-[10px] sm:text-xs uppercase tracking-widest whitespace-nowrap">
-            <MdAdd className="text-base sm:text-md" />
-            <span>Add Mentor</span>
-          </button>
-        </Link>
-      </div>
-
-      {/* AUTO-GRID – responsive columns */}
-      <div className="px-4 sm:px-6 pb-10 max-w-[1800px] mx-auto">
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-72 bg-gray-100/50 rounded-2xl animate-pulse shadow-sm" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-4 sm:gap-6 md:gap-8">
-            <AnimatePresence mode="popLayout">
-              {mentors.map((mentor) => (
-                <motion.div
-                  key={mentor._id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="bg-white border border-gray-100 rounded-[20px] overflow-hidden flex flex-col hover:border-indigo-200 hover:shadow-xl transition-all duration-300 group h-full "
-                >
-                  {/* IMAGE */}
-                  <div className="relative h-44 sm:h-48 w-full overflow-hidden bg-gray-50 shrink-0">
-                    <img
-                      src={mentor.imageUrl || "/placeholder.jpg"}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                      alt={mentor.name}
-                    />
-                    <div className={`absolute top-2 right-2 text-[7px] px-1.5 py-0.5 rounded-full font-black uppercase shadow-sm ${mentor.status === "Active" ? "bg-green-500 text-white" : "bg-gray-500 text-white"}`}>
-                      {mentor.status || "Active"}
-                    </div>
-                  </div>
-
-                  {/* CONTENT – already tight, works well on mobile */}
-                  <div className="p-2.5 flex flex-col flex-1 justify-between">
-                    <div>
-                      <h2 className="text-[11px] sm:text-xs font-black text-gray-900 line-clamp-1 group-hover:text-indigo-600 transition-colors uppercase tracking-tight mb-1">
-                        {mentor.name}
-                      </h2>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 text-[10px] text-gray-600 font-bold">
-                          <MdEmail className="text-indigo-600 text-[11px] shrink-0" />
-                          <span className="truncate">{mentor.email}</span>
-                        </div>
-
-                        <div className="pt-1 border-t border-gray-50 space-y-0.5 mt-1">
-                          <p className="line-clamp-2 text-[9px] sm:text-[10px] text-gray-600 font-medium leading-tight">
-                            {mentor.bio || "No bio provided."}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {mentor.expertise?.split(",").slice(0, 2).map((skill: string, i: number) => (
-                            <span key={i} className="text-[8px] sm:text-[10px] px-1.5 py-0.5 bg-indigo-50 text-indigo-600 rounded-md font-bold uppercase tracking-wider">
-                              {skill.trim()}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* BUTTONS – touch-friendly heights */}
-                    <div className="flex flex-col gap-1 w-full mt-2 sm:mt-1">
-                      <Link href={`/admin/mentors/edit/${mentor._id}`}>
-                        <button className="w-full py-2 rounded-md bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[9px] sm:text-[10px] uppercase tracking-wider">
-                          <MdEdit className="text-sm" /> edit profile
-                        </button>
-                      </Link>
-                      <button
-                        onClick={() => setDeleteId(mentor._id)}
-                        className="w-full py-2 rounded-md bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[9px] sm:text-[10px] uppercase tracking-wider"
-                      >
-                        <MdDelete className="text-sm" /> delete your profile
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
-      </div>
-
-      {/* DELETE CONFIRMATION DIALOG – fully responsive */}
-      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
-        <AlertDialogContent className="rounded-[24px] p-4 sm:p-8 max-w-[90%] sm:max-w-[380px] border border-gray-100 bg-white shadow-2xl shadow-gray-200/50 outline-none mx-auto">
-          <AlertDialogHeader className="flex flex-col items-center space-y-3">
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 300, damping: 20 }}
-              className="w-14 h-14 sm:w-16 sm:h-16 bg-red-50 rounded-full flex items-center justify-center mb-2 ring-8 ring-red-50/50"
-            >
-              <MdWarning className="text-red-500 text-2xl sm:text-3xl" />
-            </motion.div>
-
-            <AlertDialogTitle className="text-lg sm:text-xl font-bold text-center text-gray-900 tracking-tight">
-              Delete Record?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-gray-500 text-center text-sm font-medium leading-relaxed">
-              You are about to delete <span className="text-gray-900 font-bold bg-gray-50 px-1.5 py-0.5 rounded-md border border-gray-200">"{selectedForDelete?.name}"</span>. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          <AlertDialogFooter className="mt-6 sm:mt-8 flex flex-row gap-3 w-full">
-            <AlertDialogCancel className="flex-1 mt-0 h-11 rounded-xl font-bold uppercase text-[10px] tracking-wider bg-gray-50 text-gray-600 border border-gray-200 hover:bg-gray-100 transition-all">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="flex-1 bg-red-500 hover:bg-red-600 h-11 rounded-xl font-bold uppercase text-[10px] tracking-wider text-white border-none shadow-md shadow-red-200 transition-all"
-            >
-              Confirm Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* SUCCESS DIALOG – responsive */}
-      <AlertDialog open={showSuccess} onOpenChange={setShowSuccess}>
-        <AlertDialogContent className="rounded-[24px] p-4 sm:p-8 max-w-[90%] sm:max-w-[380px] border border-gray-100 bg-white shadow-2xl shadow-gray-200/50 flex flex-col items-center justify-center text-center outline-none mx-auto">
-          <motion.div
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.1 }}
-            className="w-14 h-14 sm:w-16 sm:h-16 bg-emerald-50 rounded-full flex items-center justify-center mb-4 ring-8 ring-emerald-50/50"
-          >
-            <MdCheckCircle className="text-emerald-500 text-2xl sm:text-3xl" />
-          </motion.div>
-
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg sm:text-xl font-bold text-center text-gray-900 tracking-tight">
-              Successfully Deleted
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-gray-500 text-center text-sm font-medium mt-2 leading-relaxed">
-              The mentor has been permanently removed from your database.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          <AlertDialogFooter className="mt-6 sm:mt-8 w-full sm:justify-center">
-            <AlertDialogAction
-              onClick={() => setShowSuccess(false)}
-              className="w-full bg-gray-900 hover:bg-gray-800 h-11 rounded-xl font-bold uppercase text-[10px] tracking-widest border-none shadow-md shadow-gray-300 text-white transition-all"
-            >
-              Okay
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  );
+    <section className="overflow-hidden border border-slate-200 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><div><h2 className="font-bold text-slate-950">Profiles</h2><p className="mt-1 text-xs text-slate-500">{visible.length} instructor{visible.length === 1 ? "" : "s"} shown</p></div><button onClick={() => void load()} className="border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Refresh</button></div>
+      {loading ? <div className="p-10 text-center text-sm text-slate-500">Loading instructor profiles…</div> : visible.length === 0 ? <div className="p-12 text-center"><UserRound className="mx-auto text-slate-300" size={28}/><p className="mt-3 font-semibold text-slate-800">{instructors.length ? "No instructors match your search" : "No instructor profiles yet"}</p><p className="mt-1 text-sm text-slate-500">Add a profile or try another search.</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Instructor</th><th className="px-5 py-3">Role</th><th className="px-5 py-3">Expertise</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-200">{visible.map(item => <tr key={item._id} className="align-top hover:bg-slate-50/70"><td className="px-5 py-4"><div className="flex items-center gap-3"><div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden border border-slate-200 bg-slate-100 text-slate-500">{item.imageUrl ? <img src={item.imageUrl} alt="" className="h-full w-full object-cover"/> : <UserRound size={18}/>}</div><div className="min-w-0"><p className="font-semibold text-slate-950">{item.name || "Unnamed instructor"}</p><p className="mt-0.5 max-w-64 truncate text-xs text-slate-500">{item.email}</p></div></div></td><td className="px-5 py-4 text-slate-700">{item.currentRole || item.company || "—"}</td><td className="max-w-72 px-5 py-4"><div className="flex flex-wrap gap-1.5">{expertiseList(item.expertise).slice(0, 4).map(skill => <span key={skill} className="border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">{skill}</span>)}{!expertiseList(item.expertise).length && <span className="text-slate-400">—</span>}</div></td><td className="px-5 py-4"><span className="border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold capitalize text-emerald-800">{item.status || "Active"}</span></td><td className="px-5 py-4"><div className="flex justify-end gap-2"><Link href={`/admin/mentors/edit/${item._id}`} className="border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit profile</Link><a href={`/instructors/${encodeURIComponent(item._id)}`} target="_blank" rel="noreferrer" aria-label={`View ${item.name} public profile`} className="border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"><ExternalLink size={15}/></a><button onClick={() => void remove(item)} aria-label={`Remove ${item.name}`} className="border border-red-200 bg-white p-2 text-red-700 hover:bg-red-50"><Trash2 size={15}/></button></div></td></tr>)}</tbody></table></div>}
+    </section>
+  </main>;
 }

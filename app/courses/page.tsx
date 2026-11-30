@@ -4,6 +4,7 @@ import SearchContent from "@/app/search/search/SearchContent";
 
 const SITE_URL = "https://www.gocyn.com";
 const API = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Online courses for skills that matter",
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 async function getCourseList() {
   if (!API) return [];
   try {
-    const response = await fetch(`${API}/api/courses/list/`, { next: { revalidate: 3600 } });
+    const response = await fetch(`${API}/api/courses/list/`, { cache: "no-store" });
     if (!response.ok) return [];
     const payload = await response.json();
     const rows = Array.isArray(payload) ? payload : payload.courses || payload.results || payload.data?.courses || [];

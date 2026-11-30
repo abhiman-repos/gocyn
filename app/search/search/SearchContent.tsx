@@ -74,12 +74,12 @@ function mapSearchResults(data: any): SearchItem[] {
   ).map((mentor: any) => ({
     id: String(mentor._id),
     type: "mentor",
-    title: mentor.name || "Gocyn mentor",
+    title: mentor.name || "Gocyn instructor",
     description:
       mentor.bio ||
-      "Connect with this approved mentor to explore their experience.",
+      "Explore this instructor’s experience and courses.",
     image: mentor.imageUrl || "/placeholder.jpg",
-    category: "Mentor",
+    category: "Instructor",
     instructor: mentor.company,
     currentRole: mentor.currentRole,
     experience: Number(mentor.experience) || 0,
@@ -164,7 +164,7 @@ export default function SearchContent({
                 cache: "no-store",
               }).then(async (response) => {
                 if (!response.ok)
-                  throw new Error("Mentors are temporarily unavailable.");
+                  throw new Error("Instructors are temporarily unavailable.");
                 return { kind: "mentor", data: await response.json() };
               }),
             );
@@ -244,7 +244,7 @@ export default function SearchContent({
                 cache: "no-store",
               }).then(async (response) => {
                 if (!response.ok)
-                  throw new Error("Mentors are temporarily unavailable.");
+                  throw new Error("Instructors are temporarily unavailable.");
                 return { kind: "mentor", data: await response.json() };
               }),
             );
@@ -487,7 +487,7 @@ export default function SearchContent({
             htmlFor="search-expertise"
             className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500"
           >
-            Mentor expertise
+            Instructor expertise
           </label>
           <select
             id="search-expertise"
@@ -521,31 +521,14 @@ export default function SearchContent({
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <section className="border border-slate-200 bg-white px-5 py-6 shadow-sm sm:px-8">
           <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center bg-indigo-50 text-indigo-700">
-              <Sparkles size={20} />
-            </span>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-700">
-                {query
-                  ? mode === "keyword"
-                    ? "Keyword search"
-                    : "Semantic search"
-                  : "Explore"}
-              </p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 {scope === "course"
                   ? "Explore courses"
                   : scope === "mentor"
-                    ? "Approved mentors"
-                    : "Search courses and mentors"}
+                    ? "Approved instructors"
+                    : "Search courses and instructors"}
               </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                {scope === "course"
-                  ? "Browse published courses and filter by category, level, and price."
-                  : scope === "mentor"
-                    ? "Explore approved mentors and filter by their expertise."
-                    : "Use the header search bar to search. Refine the matching courses and approved mentors below."}
-              </p>
             </div>
           </div>
         </section>
@@ -668,7 +651,7 @@ export default function SearchContent({
                     : scope === "course"
                       ? "No published courses yet"
                       : scope === "mentor"
-                        ? "No approved mentors yet"
+                        ? "No instructors are listed yet"
                         : "No catalog results yet"}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
@@ -751,7 +734,7 @@ function ResultCard({ item }: { item: SearchItem }) {
         />
         <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700">
           {course ? <BookOpen size={13} /> : <BriefcaseBusiness size={13} />}{" "}
-          {course ? "Course" : "Approved mentor"}
+          {course ? "Course" : "Instructor"}
         </span>
         {item.score > 0 && (
           <span className="absolute right-3 top-3 bg-slate-950/75 px-2 py-1 text-[11px] font-semibold text-white">

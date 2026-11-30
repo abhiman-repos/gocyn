@@ -1,157 +1,139 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FaTwitter, FaInstagram, FaLinkedinIn } from "react-icons/fa";
-import {
-  Building2,
-  Info,
-  Contact,
-  FileText,
-  PanelsTopLeft,
-  MessageCircleQuestion,
-  ShieldCheck,
-  Layers3,
-  BriefcaseBusiness,
-  UsersRound,
-  BadgeCheck,
-  Sparkles,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { ArrowUp, Check, Mail } from "lucide-react";
+
+const services = [
+  "Courses & Programs",
+  "Internships",
+  "Career Opportunities",
+  "Expert Instructors",
+  "Verified Certificates",
+];
+
+const linkClass = "block w-fit text-[15px] font-semibold text-white/90 transition-colors hover:text-indigo-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-200";
 
 export default function Footer() {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Don't render footer during initial hydration
-  if (!mounted) return null;
-
+  const [email, setEmail] = useState("");
+  const [submitted, setSubmitted] = useState(false);
   const hideRoutes = [
-    "/admin",
-    "/register",
-    "/login",
-    "/courses",
-    "/profile/setting",
-    "/internships",
-    "/onboarding"
-    
+    "/admin", "/register", "/login", "/courses", "/profile/setting",
+    "/internships", "/onboarding",
   ];
-
   const shouldHide =
     hideRoutes.includes(pathname) ||
     pathname.startsWith("/course/") ||
     pathname.startsWith("/mentors/") ||
     pathname.startsWith("/admin/") ||
     pathname.startsWith("/instructors/") ||
-    pathname === "/mentors";
+    pathname === "/mentors" ||
+    pathname === "/instructors";
 
   if (shouldHide) return null;
 
+  function handleNewsletterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const subject = encodeURIComponent("Gocyn newsletter and updates");
+    const body = encodeURIComponent(`Please add ${email} to Gocyn updates.`);
+    window.location.href = `mailto:hello@Gocyn.com?subject=${subject}&body=${body}`;
+    setSubmitted(true);
+  }
+
   return (
-    <footer className="bg-white border-t border-gray-100 pt-16 pb-12 mt-20">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
+    <footer className="relative mt-20 overflow-hidden bg-[#080d3d] text-white">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[58px] bg-[#e8f0ff]" style={{ clipPath: "polygon(0 0, 100% 0, 91% 100%, 9% 100%)" }} aria-hidden="true" />
+      <div className="relative mx-auto max-w-[1320px] px-5 pb-20 pt-28 sm:px-8 sm:pb-24 sm:pt-32">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -left-32 top-20 h-72 w-72 rotate-45 border border-cyan-200/10" />
+          <div className="absolute -right-32 bottom-24 h-72 w-72 rotate-45 border border-cyan-200/10" />
+        </div>
 
-        {/* Main Content */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-12">
-
-          {/* Brand Section */}
-          <div className="md:col-span-5">
-            <div className="flex items-center gap-3 mb-4">
-              <span className="text-4xl font-bold tracking-tighter">
-                Go<span className="text-blue-600">cyn</span>
+        <div className="relative mx-auto flex max-w-[1120px] justify-center overflow-hidden">
+          <div className="flex min-w-max animate-[footer-marquee_32s_linear_infinite] items-center gap-3 px-3 motion-reduce:animate-none">
+            {[...services, ...services].map((service, index) => (
+              <span key={`${service}-${index}`} className="inline-flex items-center gap-3 rounded-full border border-indigo-300/10 bg-white/[0.025] py-2 pl-2 pr-4 text-sm font-semibold tracking-tight text-indigo-50">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100/15 text-white"><Check size={18} strokeWidth={2.5} /></span>
+                {service}
               </span>
-            </div>
-
-            <p className="text-gray-600 max-w-md text-[15px] leading-relaxed">
-              Empowering the next generation of professionals through expert-led
-              internships and industry-recognized certifications.
-            </p>
-
-            {/* Social Icons */}
-            <div className="flex gap-3 mt-8">
-              <a
-                href="https://twitter.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Twitter"
-                className="w-10 h-10 flex items-center justify-center text-gray-500 bg-white border border-gray-200 shadow-sm hover:text-black hover:border-gray-300 hover:shadow-md hover:-translate-y-1 rounded-xl transition-all duration-300"
-              >
-                <FaTwitter size={19} />
-              </a>
-
-              <a
-                href="https://linkedin.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="LinkedIn"
-                className="w-10 h-10 flex items-center justify-center text-gray-500 bg-white border border-gray-200 shadow-sm hover:text-blue-700 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md hover:-translate-y-1 rounded-xl transition-all duration-300"
-              >
-                <FaLinkedinIn size={19} />
-              </a>
-
-              <a
-                href="https://instagram.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram"
-                className="w-10 h-10 flex items-center justify-center text-gray-500 bg-white border border-gray-200 shadow-sm hover:text-pink-600 hover:border-pink-200 hover:bg-pink-50 hover:shadow-md hover:-translate-y-1 rounded-xl transition-all duration-300"
-              >
-                <FaInstagram size={19} />
-              </a>
-            </div>
-          </div>
-
-          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-10">
-
-            {/* Platform */}
-            <div>
-              <h4 className="font-semibold text-gray-900 mb-5 text-sm tracking-widest uppercase flex items-center gap-2"> Platform</h4>
-              <ul className="space-y-3 text-[15px] text-gray-600">
-                <li><Link href="/internships" className="hover:text-blue-600 transition-colors flex items-center gap-2"><BriefcaseBusiness size={16} strokeWidth={1.8} /> All Internships</Link></li>
-                <li><Link href="/mentors" className="hover:text-blue-600 transition-colors flex items-center gap-2"><UsersRound size={16} strokeWidth={1.8} /> Our Mentors</Link></li>
-                <li><Link href="/verify" className="hover:text-blue-600 transition-colors flex items-center gap-2"><BadgeCheck size={16} strokeWidth={1.8} /> Verify Certificate</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-gray-900 mb-5 text-sm tracking-widest uppercase flex items-center gap-2"> Company</h4>
-              <ul className="space-y-3 text-[15px] text-gray-600">
-                <li><Link href="/about" className="hover:text-blue-600 transition-colors">About Us</Link></li>
-                <li><Link href="/contactus" className="hover:text-blue-600 transition-colors">Contact</Link></li>
-                <li><Link href="/terms-and-conditions" className="hover:text-blue-600 transition-colors">Terms & Conditions</Link></li>
-              </ul>
-            </div>
-
-            {/* Resources */}
-            <div>
-              <h4 className="font-semibold text-gray-900 mb-5 text-sm tracking-widest uppercase flex items-center gap-2"> Resources</h4>
-              <ul className="space-y-3 text-[15px] text-gray-600">
-                <li><Link href="/faq" className="hover:text-blue-600 transition-colors flex items-center gap-2"><MessageCircleQuestion size={16} strokeWidth={1.8} /> FAQ</Link></li>
-                <li><Link href="/privacy-policy" className="hover:text-blue-600 transition-colors flex items-center gap-2"><ShieldCheck size={16} strokeWidth={1.8} /> Privacy Policy</Link></li>
-              </ul>
-            </div>
-
+            ))}
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="border-t border-gray-100 mt-16 pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-gray-500">
-          <p className="text-center md:text-left">
-            © 2026 <span className="font-semibold text-gray-800">Gocyn</span>. All rights reserved.
-          </p>
+        <div className="relative mx-auto mt-20 grid max-w-[1296px] gap-x-10 gap-y-12 sm:grid-cols-2 lg:mt-24 lg:grid-cols-[1fr_1.05fr_0.85fr_1.35fr] lg:gap-x-12">
+          <section>
+            <div className="mb-7 flex min-h-10 items-center gap-3">
+              <Link href="/" aria-label="Gocyn home" className="inline-flex items-center gap-2">
+                <Image src="/logo.png" alt="Gocyn logo" width={48} height={48} className="h-10 w-10 object-contain" />
+                <span className="text-xl font-extrabold tracking-tight text-white">Gocyn</span>
+              </Link>
+              <span className="h-5 w-px bg-white/20" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-indigo-200">Resources</h2>
+            </div>
+            <ul className="space-y-3.5">
+              <li><Link href="/about" className={linkClass}>About</Link></li>
+              <li><Link href="/career" className={linkClass}>Careers</Link></li>
+              <li><Link href="/faq" className={linkClass}>FAQ</Link></li>
+              <li><Link href="/contactus" className={linkClass}>Contact Us</Link></li>
+            </ul>
+          </section>
 
-          <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-3 text-xs">
-            <Link href="/privacy-policy" className="hover:text-blue-600 transition-colors flex items-center gap-1.5"><ShieldCheck size={14} strokeWidth={1.8} /> Privacy</Link>
-            <Link href="/auth/terms-and-conditions" className="hover:text-blue-600 transition-colors flex items-center gap-1.5"><FileText size={14} strokeWidth={1.8} /> Terms</Link>
-            <span className="flex items-center gap-1.5 whitespace-nowrap"><Sparkles size={14} /> Empowering Future Professionals</span>
-          </div>
+          <section>
+            <h2 className="mb-7 min-h-10 flex items-center text-sm font-semibold text-indigo-200">Learning</h2>
+            <ul className="space-y-3.5">
+              <li><Link href="/courses" className={linkClass}>Courses & programs</Link></li>
+              <li><Link href="/instructors" className={linkClass}>Instructors</Link></li>
+              <li><Link href="/verify" className={linkClass}>Certificate verification</Link></li>
+              <li><Link href="/about" className={linkClass}>How Gocyn works</Link></li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="mb-7 min-h-10 flex items-center text-sm font-semibold text-indigo-200">Opportunities</h2>
+            <ul className="space-y-3.5">
+              <li><Link href="/career" className={linkClass}>Jobs</Link></li>
+              <li><Link href="/internships" className={linkClass}>Internships</Link></li>
+              <li><Link href="/career" className={linkClass}>Career center</Link></li>
+              <li><Link href="/report-issue" className={linkClass}>Report a problem</Link></li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="mb-7 min-h-10 flex items-center text-sm font-semibold text-indigo-200">Newsletter</h2>
+            <p className="max-w-sm text-[15px] leading-6 text-indigo-100/80">Sign up for Gocyn updates to hear about new courses, internships, and opportunities.</p>
+            <form onSubmit={handleNewsletterSubmit} className="mt-7 flex max-w-[410px] items-center gap-2 rounded-full bg-white/10 p-2 pl-4 focus-within:ring-2 focus-within:ring-indigo-300">
+              <Mail size={17} className="shrink-0 text-indigo-100/70" aria-hidden="true" />
+              <label htmlFor="footer-newsletter-email" className="sr-only">Your email address</label>
+              <input id="footer-newsletter-email" type="email" required value={email} onChange={(event) => { setEmail(event.target.value); setSubmitted(false); }} placeholder="Enter your email" className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white outline-none placeholder:text-indigo-100/65" />
+              <button type="submit" className="shrink-0 rounded-full bg-indigo-600 px-6 py-3 text-xs font-bold tracking-wide text-white transition-colors hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">SEND</button>
+            </form>
+            {submitted && <p role="status" className="mt-2 text-xs text-indigo-100/80">Your email app is opening with a prefilled request.</p>}
+            <Link href="/privacy-policy" className="mt-4 inline-block text-xs text-indigo-100/60 underline underline-offset-4 hover:text-white">Privacy policy</Link>
+          </section>
         </div>
-
       </div>
+
+      <div className="relative z-10 h-[52px] bg-[#080d3d] text-[#101744]">
+        <div className="absolute inset-0 bg-[#e8f0ff]" style={{ clipPath: "polygon(11% 0, 89% 0, 91.5% 100%, 8.5% 100%)" }} aria-hidden="true" />
+        <div className="relative mx-auto flex h-full max-w-[1296px] flex-col justify-center gap-1 px-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <p className="text-sm font-medium">Copyright © {new Date().getFullYear()} Gocyn. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <Link href="/terms-and-conditions" className="transition-colors hover:text-indigo-700">Terms of use</Link>
+            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-indigo-600" />
+            <Link href="/privacy-policy" className="transition-colors hover:text-indigo-700">Privacy Policy</Link>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="fixed bottom-6 right-6 z-40 grid h-11 w-11 place-items-center bg-indigo-600 text-white shadow-lg transition-colors hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
+        <ArrowUp size={20} />
+      </button>
+
+      <style jsx>{`@keyframes footer-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }`}</style>
     </footer>
   );
 }

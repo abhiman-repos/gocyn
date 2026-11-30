@@ -30,7 +30,6 @@ import HeroPanels from "@/src/components/Heropanel";
 import CourseCard from "@/src/components/pages/CourseCard";
 import { RecommendedCoursesSection, TrendingCoursesSection } from "@/src/components/CourseSection";
 import CourseSponsorSection from "@/src/components/CourseSponsorSection";
-import { LEGACY_API_BASE } from "@/src/lib/apiBases";
 
 const API = process.env.NEXT_PUBLIC_APP_URL;
 
@@ -38,7 +37,7 @@ const API = process.env.NEXT_PUBLIC_APP_URL;
 
 const stats = [
   { label: "Active internship", value: 150, suffix: "+", icon: BookOpen },
-  { label: "Expert Mentors", value: 80, suffix: "+", icon: Users },
+  { label: "Expert Instructors", value: 80, suffix: "+", icon: Users },
   { label: "Success Rate", value: 94, suffix: "%", icon: Star },
   { label: "Hours of Content", value: 5, suffix: "k+", icon: Clock },
 ];
@@ -62,14 +61,14 @@ const MentorCard = ({ mentor }: any) => {
           className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
           alt={mentor.name}
         />
-        <span className="absolute left-3 top-3 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700">Approved mentor</span>
+        <span className="absolute left-3 top-3 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700">Instructor</span>
         {mentor.experience > 0 && <span className="absolute right-3 top-3 bg-slate-950/75 px-2.5 py-1 text-xs font-semibold text-white">{mentor.experience} years</span>}
       </div>
 
       <div className="flex min-h-[220px] flex-col p-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">{mentor.currentRole || mentor.company || "Industry mentor"}</p>
-        <h3 className="mt-1 line-clamp-1 text-base font-bold text-slate-900">{mentor.name || "Gocyn mentor"}</h3>
-        <p className="mt-2 line-clamp-3 flex-1 text-sm leading-5 text-slate-600">{mentor.bio || "Connect with this approved mentor to learn from their experience."}</p>
+        <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">{mentor.currentRole || mentor.company || "Industry instructor"}</p>
+        <h3 className="mt-1 line-clamp-1 text-base font-bold text-slate-900">{mentor.name || "Gocyn instructor"}</h3>
+        <p className="mt-2 line-clamp-3 flex-1 text-sm leading-5 text-slate-600">{mentor.bio || "Explore this instructor’s experience and courses."}</p>
         {expertise.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{expertise.slice(0, 3).map((skill: string) => <span key={skill} className="bg-slate-100 px-2 py-1 text-[11px] text-slate-600">{skill}</span>)}</div>}
         <div className="mt-4 border-t border-slate-100 pt-3">
           <span className="inline-flex items-center gap-2 bg-indigo-700 px-3 py-2 text-xs font-semibold text-white">View instructor profile <ArrowRight size={14}/></span>
@@ -81,7 +80,6 @@ const MentorCard = ({ mentor }: any) => {
 };
 // ================= MAIN COMPONENT =================
 export default function Home() {
-  const [internships, setInternships] = useState<any[]>([]);
   const [mentors, setMentors] = useState<any[]>([]);
   const [mentorsError, setMentorsError] = useState("");
   const [loadings, setLoading] = useState(true);
@@ -106,21 +104,17 @@ export default function Home() {
         return [];
       };
 
-      const [internshipResult, mentorResult, courseResult] = await Promise.allSettled([
-        fetchList(`${LEGACY_API_BASE}/upload/internships/list/`, "internships"),
+      const [mentorResult, courseResult] = await Promise.allSettled([
         fetchList(`${API}/api/mentors/list/`, "mentors"),
         fetchList(`${API}/api/courses/list/`, "courses"),
       ]);
 
-      if (internshipResult.status === "fulfilled") setInternships(internshipResult.value.slice(0, 4));
-      else console.error("Could not load internships:", internshipResult.reason);
-
       if (mentorResult.status === "fulfilled") {
         setMentors(mentorResult.value.slice(0, 8));
-        setMentorsError(mentorResult.value.length ? "" : "No approved mentors are available yet.");
+        setMentorsError(mentorResult.value.length ? "" : "No instructors are available yet.");
       } else {
-        console.error("Could not load approved mentors:", mentorResult.reason);
-        setMentorsError("Approved mentors could not be loaded. Please try again later.");
+        console.error("Could not load instructors:", mentorResult.reason);
+        setMentorsError("Instructors could not be loaded. Please try again later.");
       }
 
       if (courseResult.status === "fulfilled") setCourses(courseResult.value.slice(0, 8));
@@ -144,26 +138,6 @@ export default function Home() {
           <HeroPanels />
           {/* OVERLAY */}
           <div className="absolute inset-0 bg-gradient-to-br from-black/40 via-black/20 to-black/50 z-10 pointer-events-none" />{" "}
-        </div>
-
-        <div className="relative z-[1000000] mx-auto max-w-4xl py-20 text-white">
-          <p className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-white/85">
-            Learn. Practice. Move forward.
-          </p>
-          <h1 className="text-5xl font-black leading-[1.05] tracking-tight drop-shadow-lg sm:text-6xl md:text-8xl">
-            Explore more,<br />Grow more!
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-white/90 drop-shadow-md sm:text-lg">
-            Build practical skills with courses, instructors, mentorship, and internships.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/courses" className="bg-white px-6 py-3 text-sm font-bold text-slate-950 transition-colors hover:bg-slate-100">
-              Explore courses
-            </Link>
-            <Link href="/mentors" className="border border-white/80 bg-black/20 px-6 py-3 text-sm font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/10">
-              Meet instructors
-            </Link>
-          </div>
         </div>
       </section>
 
@@ -538,8 +512,8 @@ export default function Home() {
       <section className="max-w-7xl mx-auto px-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-10 px-2">
           <div className="space-y-1">
-            <h2 className="text-3xl md:text-4xl font-black text-gray-900">
-              Top Mentors
+          <h2 className="text-3xl md:text-4xl font-black text-gray-900">
+              Top Instructors
             </h2>
             <p className="text-gray-500">
               Learn directly from experts with real industry experience.
@@ -551,7 +525,7 @@ export default function Home() {
               <button type="button" aria-label="Previous mentors" onClick={() => mentorsRailRef.current?.scrollBy({ left: -340, behavior: "smooth" })} className="grid h-9 w-9 place-items-center border border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700"><ArrowLeft size={16}/></button>
               <button type="button" aria-label="Next mentors" onClick={() => mentorsRailRef.current?.scrollBy({ left: 340, behavior: "smooth" })} className="grid h-9 w-9 place-items-center border border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700"><ArrowRight size={16}/></button>
             </div>
-            <Link href="/mentors" className="flex items-center gap-1 text-sm font-semibold text-indigo-700 hover:underline">View All Mentors <ArrowRight size={16}/></Link>
+            <Link href="/instructors" className="flex items-center gap-1 text-sm font-semibold text-indigo-700 hover:underline">View All Instructors <ArrowRight size={16}/></Link>
           </div>
         </div>
 
@@ -565,7 +539,7 @@ export default function Home() {
               ))
             : mentors.length > 0
               ? mentors.map((m) => <MentorCard key={m._id} mentor={m} />)
-              : <p className="w-full border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500">{mentorsError || "Approved mentors will appear here soon."}</p>}
+              : <p className="w-full border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500">{mentorsError || "Instructors will appear here soon."}</p>}
         </div>
       </section>
 

@@ -1,34 +1,14 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import InternshipPage from "./InternshipsClient";
 
-import { LEGACY_API_BASE } from "@/src/lib/apiBases";
-export const revalidate = 3600;
-
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Internships to build real experience",
-  description: "Explore current internship opportunities on Gocyn. Review the role, company, skills, location, and stipend before applying.",
+  title: "Internships and jobs | Gocyn",
+  description: "Explore internships and jobs, review role details, and apply with your resume.",
   alternates: { canonical: "/internships" },
-  openGraph: {
-    type: "website",
-    url: "/internships",
-    title: "Internships | Gocyn",
-    description: "Explore internship opportunities and build practical experience.",
-  },
 };
 
-async function getInternships(): Promise<any[]> {
-    if (!LEGACY_API_BASE) return [];
-  try {
-    const response = await fetch(`${LEGACY_API_BASE}/upload/internships/list/`, { next: { revalidate } });
-    if (!response.ok) return [];
-    const payload = await response.json();
-    return Array.isArray(payload) ? payload.filter((item) => item && item._id && item.title) : [];
-  } catch {
-    return [];
-  }
-}
-
-export default async function InternshipsPage() {
-  const internships = await getInternships();
-  return <InternshipPage initialInternships={internships} />;
+export default function OpportunitiesPage() {
+  return <Suspense fallback={<main className="min-h-screen bg-slate-50 p-10 text-center text-slate-500">Loading opportunities…</main>}><InternshipPage /></Suspense>;
 }

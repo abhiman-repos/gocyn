@@ -501,6 +501,13 @@ export default function FAQPage() {
                 Contact Support
               </Link>
               <Link
+                href="/report-issue"
+                className="inline-flex items-center justify-center gap-2 border border-white/40 bg-white/10 px-6 py-3 font-semibold text-white transition-colors hover:bg-white/20"
+              >
+                Report a problem
+                <Icons.MessageCircle />
+              </Link>
+              <Link
                 href="/internships"
                 className="inline-flex items-center justify-center gap-2 bg-blue-500/30 backdrop-blur text-white border border-white/20 font-semibold px-6 py-3  hover:bg-blue-500/50 transition-colors"
               >

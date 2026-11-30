@@ -157,10 +157,10 @@ export default function AddMentor({
               onClick={() => router.push("/admin/mentors")}
             >
               <MdArrowBack className="text-xl" />
-              Back to Mentors
+              Back to Instructors
             </Button>
             <h1 className="text-4xl md:text-5xl font-black text-gray-900 tracking-tight">
-              {isEditMode ? "Edit Profile" : "Add Mentor"}
+              {isEditMode ? "Edit instructor profile" : "Add instructor"}
             </h1>
             <p className="text-gray-400 font-medium mt-2">
               Create a professional profile for your experts.
@@ -183,7 +183,7 @@ export default function AddMentor({
           {/* LEFT: PHOTO UPLOAD */}
           <div className="lg:col-span-4 space-y-4">
             <Label className="text-[10px] uppercase tracking-[0.2em] font-black text-gray-400 ml-1 flex items-center gap-2">
-              <MdPhotoSizeSelectActual className="text-indigo-500" /> Mentor
+              <MdPhotoSizeSelectActual className="text-indigo-500" /> Instructor
               Photo
             </Label>
             <div className="relative group overflow-hidden rounded-[32px] border-2 border-dashed border-gray-200 bg-white/50 hover:bg-white hover:border-indigo-200 transition-all cursor-pointer aspect-square flex items-center justify-center shadow-sm">
@@ -356,7 +356,7 @@ export default function AddMentor({
                     ? "Saving..."
                     : isEditMode
                       ? "Update Profile"
-                      : "Create Mentor"}
+                      : "Create instructor"}
                 </Button>
                 <Button
                   type="button"

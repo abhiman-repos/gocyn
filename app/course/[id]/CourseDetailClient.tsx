@@ -270,7 +270,7 @@ export default function CourseDetail({ id, initialCourse }: { id: string; initia
 
     const fetchCourse = async () => {
       try {
-        const res = await fetch(`${API}/api/courses/${courseId}/`);
+        const res = await fetch(`${API}/api/courses/${courseId}/`, { cache: "no-store" });
         if (!res.ok) throw new Error("Failed to fetch");
         const data = await res.json();
         setCourse(data);

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import {
   FiMail,
   FiPhone,
@@ -342,6 +343,19 @@ export default function ContactPage() {
 
         </div>
 
+      </section>
+
+      <section className="mx-auto mt-8 max-w-7xl px-5 sm:px-8" aria-labelledby="technical-support-title">
+        <div className="flex flex-col gap-4 border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center bg-indigo-50 text-indigo-700"><FiShield size={18} /></span>
+            <div>
+              <h2 id="technical-support-title" className="font-semibold text-slate-900">Need to report a technical problem?</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Use the issue form for login, application, payment, course, or other site problems. Your report goes to our support team for review.</p>
+            </div>
+          </div>
+          <Link href="/report-issue" className="inline-flex shrink-0 items-center justify-center gap-2 border border-indigo-700 bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800">Report a problem<FiArrowUpRight size={16}/></Link>
+        </div>
       </section>
 
       {/* ================================================= */}

@@ -21,7 +21,7 @@ export default function CourseCheckoutPage() {
   const [error, setError] = useState("");
   const [purchaseComplete, setPurchaseComplete] = useState(false);
 
-  useEffect(() => { fetch(`${API}/api/courses/${id}/`).then(response => response.json()).then(setCourse).catch(() => setError("Course details could not be loaded.")); }, [id]);
+  useEffect(() => { fetch(`${API}/api/courses/${id}/`, { cache: "no-store" }).then(response => response.json()).then(setCourse).catch(() => setError("Course details could not be loaded.")); }, [id]);
   const validateCoupon = async () => {
     setError(""); setQuote(null);
     if (!code.trim()) return;

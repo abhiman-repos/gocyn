@@ -244,7 +244,7 @@ export default function AboutClient() {
             {[
               { icon: FiUsers, value: "5000+", label: "Learners Empowered" },
               { icon: FiBriefcase, value: "200+", label: "Hiring Partners" },
-              { icon: FiBookOpen, value: "50+", label: "Expert Mentors" },
+              { icon: FiBookOpen, value: "50+", label: "Expert Instructors" },
               { icon: FiAward, value: "98%", label: "Internship‑to‑Job Rate" },
             ].map((stat, i) => (
               <motion.div
