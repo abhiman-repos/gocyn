@@ -3,32 +3,11 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Fraunces, Manrope, IBM_Plex_Mono } from "next/font/google";
 import { ChevronLeft, ChevronRight } from "lucide-react"; // 🟢 Icons import kiye
 import styles from "./Heropanels.module.css";
 import type { Ad } from "@/app/types/types";
 
 const API = process.env.NEXT_PUBLIC_APP_URL;
-
-// ---------- Fonts ----------
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-display",
-});
-
-const manrope = Manrope({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-body",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-mono",
-});
 
 // ---------- Types ----------
 type Track = {
@@ -178,7 +157,7 @@ export default function HeroPanels({ className }: { className?: string }) {
 
   return (
     <section
-      className={`relative overflow-hidden ${styles.hero} ${fraunces.variable} ${manrope.variable} ${plexMono.variable} ${className ?? ""}`}
+      className={`relative overflow-hidden ${styles.hero} ${className ?? ""}`}
     >
       <div className={styles.strip} role="tablist" aria-label="Course tracks">
         <div

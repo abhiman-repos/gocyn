@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Inter, Geist } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/src/context/AuthContext";
 import Navbar from "@/src/components/Navbar";
 import Footer from "@/src/components/Footer";
-import { cn } from "@/lib/utils";
 import MentorPromoModal from "@/src/components/MentorPromo";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
-const inter = Inter({ subsets: ["latin"] });
 const officialSocialProfiles = [
   process.env.NEXT_PUBLIC_GOCYN_INSTAGRAM_URL,
   process.env.NEXT_PUBLIC_GOCYN_YOUTUBE_URL,
@@ -60,9 +56,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
+    <html lang="en" className="font-sans">
       <body
-        className={`${inter.className} min-h-screen bg-[#F9FAFB] text-[#111827]`}
+        className="min-h-screen bg-[#F9FAFB] font-sans text-[#111827]"
       >
         <GoogleOAuthProvider
           clientId={process.env.GOOGLE_CLIENT_ID!}
