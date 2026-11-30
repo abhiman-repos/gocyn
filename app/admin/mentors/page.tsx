@@ -6,8 +6,12 @@ import { toast } from "sonner";
 import { APP_API_BASE } from "@/src/lib/apiBases";
 import { ExternalLink, Plus, Search, Trash2, UserRound, Users } from "lucide-react";
 
+<<<<<<< HEAD
 type Instructor = { _id: string; name: string; email: string; imageUrl?: string; bio?: string; expertise?: string | string[]; status?: string; company?: string; currentRole?: string };
 const expertiseList = (value?: string | string[]) => Array.isArray(value) ? value : (value || "").split(",").map(item => item.trim()).filter(Boolean);
+=======
+const API = process.env.APP_URL ;
+>>>>>>> 1beb0b62d7bea57fe3555cecf10a5543db99e36a
 
 export default function InstructorDirectoryPage() {
   const [instructors, setInstructors] = useState<Instructor[]>([]);

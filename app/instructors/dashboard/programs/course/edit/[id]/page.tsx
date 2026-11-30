@@ -6,7 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, BookOpen, CheckCircle2, CircleAlert, Clock3, FileText, ImagePlus, Layers3, Save, Share2, Trash2, UploadCloud } from "lucide-react";
 
-const API = process.env.NEXT_PUBLIC_APP_URL;
+const API = process.env.APP_URL;
 type Draft = {
   title: string;
   description: string;
