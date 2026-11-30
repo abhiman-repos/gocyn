@@ -30,6 +30,7 @@ import HeroPanels from "@/src/components/Heropanel";
 import CourseCard from "@/src/components/pages/CourseCard";
 import { RecommendedCoursesSection, TrendingCoursesSection } from "@/src/components/CourseSection";
 import CourseSponsorSection from "@/src/components/CourseSponsorSection";
+import { LEGACY_API_BASE } from "@/src/lib/apiBases";
 
 const API = process.env.APP_URL;
 
